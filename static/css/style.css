@@ -14,6 +14,7 @@
   --red: #ef4444;
   --font-sans: "Pretendard Variable", "Pretendard", "Malgun Gothic", -apple-system, BlinkMacSystemFont, sans-serif;
   --font-mono: ui-monospace, "Cascadia Code", "Consolas", monospace;
+  --lyric-scale: 1;
 }
 
 * {
@@ -27,7 +28,7 @@ html, body {
   background: var(--bg-chassis);
   color: var(--text-primary);
   font-family: var(--font-sans);
-  font-size: 13px;
+  font-size: 16px;
   line-height: 1.45;
   letter-spacing: -0.01em;
   -webkit-font-smoothing: antialiased;
@@ -60,11 +61,11 @@ button {
 
 /* ── Top Status Header ─────────────────────────────────────────────── */
 .topbar {
-  height: 50px;
+  height: 62px;
   flex-shrink: 0;
   background: var(--bg-panel);
   border-bottom: 1px solid var(--border);
-  padding: 0 16px;
+  padding: 0 20px;
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -84,7 +85,7 @@ button {
 }
 
 .brand-name {
-  font-size: 14px;
+  font-size: 18px;
   font-weight: 700;
   letter-spacing: -0.02em;
   color: var(--text-primary);
@@ -100,18 +101,18 @@ button {
 }
 
 .song-num-badge {
-  font-size: 11px;
+  font-size: 14px;
   font-weight: 600;
   color: var(--text-secondary);
   background: var(--bg-surface);
   border: 1px solid var(--border);
-  padding: 2px 7px;
+  padding: 3px 9px;
   border-radius: 4px;
   flex-shrink: 0;
 }
 
 .active-song-title {
-  font-size: 14px;
+  font-size: 19px;
   font-weight: 600;
   white-space: nowrap;
   overflow: hidden;
@@ -119,11 +120,11 @@ button {
 }
 
 .next-pill {
-  font-size: 11px;
+  font-size: 13px;
   color: var(--text-secondary);
   background: var(--bg-surface);
   border: 1px solid var(--border);
-  padding: 2px 8px;
+  padding: 3px 10px;
   border-radius: 4px;
   white-space: nowrap;
   flex-shrink: 0;
@@ -146,9 +147,9 @@ button {
   background: var(--bg-surface);
   border: 1px solid var(--border);
   color: var(--text-primary);
-  padding: 5px 11px;
+  padding: 8px 14px;
   border-radius: 5px;
-  font-size: 12px;
+  font-size: 15px;
   font-weight: 500;
   transition: background 0.12s, border-color 0.12s;
 }
@@ -166,27 +167,6 @@ button {
   background: rgba(37, 99, 235, 0.16);
   border-color: var(--accent-bright);
   color: #93c5fd;
-}
-
-.score-board {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  background: var(--bg-chassis);
-  border: 1px solid var(--border);
-  padding: 3px 10px;
-  border-radius: 5px;
-}
-
-.score-label {
-  font-size: 11px;
-  color: var(--text-secondary);
-}
-
-.score-num {
-  font-size: 13px;
-  font-weight: 700;
-  color: var(--green);
 }
 
 /* ── Workspace Split ───────────────────────────────────────────────── */
@@ -242,8 +222,8 @@ button {
 }
 
 .hud-tab {
-  padding: 3px 10px;
-  font-size: 11px;
+  padding: 5px 12px;
+  font-size: 13px;
   font-weight: 600;
   color: var(--text-secondary);
   border-radius: 4px;
@@ -255,17 +235,17 @@ button {
 }
 
 .hud-status {
-  font-size: 11px;
+  font-size: 13px;
   color: var(--text-secondary);
   background: var(--bg-surface);
-  padding: 2px 8px;
+  padding: 4px 10px;
   border-radius: 4px;
 }
 
 .hud-badge {
-  font-size: 11px;
+  font-size: 13px;
   font-weight: 600;
-  padding: 2px 8px;
+  padding: 4px 10px;
   border-radius: 4px;
   background: var(--bg-surface);
   border: 1px solid var(--border);
@@ -276,47 +256,6 @@ button {
   color: #93c5fd;
   border-color: var(--accent);
 }
-
-/* Pitch Panel */
-.pitch-panel {
-  position: relative;
-  background: #0a0a0c;
-  border-bottom: 1px solid var(--border);
-  padding: 4px 14px;
-  flex-shrink: 0;
-}
-
-#pitch-canvas {
-  width: 100%;
-  height: 104px;
-  display: block;
-}
-
-.pitch-legend {
-  position: absolute;
-  top: 6px;
-  right: 18px;
-  display: flex;
-  gap: 12px;
-  font-size: 11px;
-  color: var(--text-secondary);
-}
-
-.legend-item {
-  display: inline-flex;
-  align-items: center;
-  gap: 5px;
-}
-
-.dot-target, .dot-user {
-  width: 8px;
-  height: 8px;
-  border-radius: 50%;
-  display: inline-block;
-}
-
-.dot-target { background: var(--accent-bright); }
-.dot-user { background: var(--green); }
 
 /* Lyrics Stage */
 .lyrics-stage {
@@ -337,18 +276,18 @@ button {
 }
 
 .empty-title {
-  font-size: 15px;
+  font-size: 20px;
   font-weight: 600;
   color: var(--text-primary);
-  margin-bottom: 14px;
+  margin-bottom: 16px;
 }
 
 .shortcut-row {
   display: flex;
   flex-wrap: wrap;
   justify-content: center;
-  gap: 12px;
-  font-size: 12px;
+  gap: 14px;
+  font-size: 14px;
   color: var(--text-secondary);
 }
 
@@ -368,12 +307,12 @@ kbd {
 .stage-subtitles {
   margin: auto;
   width: 100%;
-  max-width: 820px;
+  max-width: 92%;
   text-align: center;
   display: flex;
   flex-direction: column;
   align-items: center;
-  gap: 16px;
+  gap: 22px;
 }
 
 .interlude-bar {
@@ -381,32 +320,32 @@ kbd {
   align-items: center;
   background: var(--bg-surface);
   border: 1px solid var(--border);
-  padding: 4px 12px;
+  padding: 5px 14px;
   border-radius: 4px;
 }
 
 .interlude-text {
-  font-size: 12px;
+  font-size: 18px;
   font-weight: 600;
   color: var(--text-secondary);
 }
 
 .stage-line-current {
-  font-size: 36px;
+  font-size: calc(clamp(48px, 5.2vw, 88px) * var(--lyric-scale));
   font-weight: 700;
   letter-spacing: -0.02em;
-  line-height: 1.4;
+  line-height: 1.32;
   color: var(--text-primary);
-  min-height: 50px;
+  min-height: 64px;
 }
 
 .stage-line-next {
-  font-size: 20px;
+  font-size: calc(clamp(28px, 2.8vw, 46px) * var(--lyric-scale));
   font-weight: 500;
   letter-spacing: -0.01em;
-  line-height: 1.4;
+  line-height: 1.38;
   color: var(--text-muted);
-  min-height: 28px;
+  min-height: 40px;
 }
 
 .lyric-word {
@@ -420,26 +359,27 @@ kbd {
 
 /* Full Lyrics Scroll View */
 .lyrics-container {
-  max-width: 760px;
+  max-width: 88%;
   width: 100%;
   margin: 0 auto;
   display: flex;
   flex-direction: column;
-  gap: 12px;
+  gap: 18px;
   text-align: center;
 }
 
 .lyrics-placeholder {
   color: var(--text-secondary);
   margin: 60px auto;
+  font-size: 16px;
 }
 
 .lyric-line {
-  font-size: 18px;
+  font-size: calc(clamp(24px, 2.2vw, 34px) * var(--lyric-scale));
   font-weight: 500;
   color: var(--text-muted);
   cursor: pointer;
-  padding: 4px 10px;
+  padding: 6px 12px;
   border-radius: 6px;
   transition: color 0.12s;
 }
@@ -454,7 +394,7 @@ kbd {
 
 .lyric-line.active {
   color: var(--text-primary);
-  font-size: 23px;
+  font-size: calc(clamp(34px, 3.4vw, 54px) * var(--lyric-scale));
   font-weight: 700;
 }
 
@@ -470,9 +410,9 @@ kbd {
 }
 
 .timecode {
-  font-size: 12px;
+  font-size: 14px;
   color: var(--text-secondary);
-  min-width: 38px;
+  min-width: 46px;
 }
 
 .timecode:last-child { text-align: right; }
@@ -507,7 +447,7 @@ kbd {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  font-size: 11px;
+  font-size: 13px;
   font-weight: 600;
   color: var(--text-secondary);
 }
@@ -523,12 +463,12 @@ kbd {
 .btn-play {
   display: inline-flex;
   align-items: center;
-  gap: 5px;
+  gap: 6px;
   background: var(--accent);
   color: #fff;
   font-weight: 600;
-  font-size: 12px;
-  padding: 7px 14px;
+  font-size: 15px;
+  padding: 9px 18px;
   border-radius: 5px;
 }
 
@@ -538,9 +478,9 @@ kbd {
   background: var(--bg-surface);
   border: 1px solid var(--border);
   color: var(--text-primary);
-  padding: 6px 9px;
+  padding: 8px 12px;
   border-radius: 5px;
-  font-size: 12px;
+  font-size: 14px;
   font-weight: 500;
 }
 
@@ -562,12 +502,12 @@ kbd {
 }
 
 .btn-step {
-  width: 34px;
-  height: 30px;
+  width: 42px;
+  height: 38px;
   border-radius: 5px;
   background: var(--bg-surface);
   border: 1px solid var(--border);
-  font-size: 15px;
+  font-size: 20px;
   font-weight: 600;
   display: inline-flex;
   align-items: center;
@@ -580,7 +520,7 @@ kbd {
 
 .key-readout {
   flex: 1;
-  height: 30px;
+  height: 38px;
   background: var(--bg-chassis);
   border: 1px solid var(--border);
   border-radius: 5px;
@@ -588,7 +528,7 @@ kbd {
   align-items: center;
   justify-content: center;
   gap: 6px;
-  font-size: 13px;
+  font-size: 18px;
   font-weight: 700;
   color: var(--text-primary);
 }
@@ -615,19 +555,19 @@ kbd {
 }
 
 .stepper-label {
-  width: 30px;
-  font-size: 12px;
+  width: 38px;
+  font-size: 14px;
   color: var(--text-secondary);
   flex-shrink: 0;
 }
 
 .btn-mini {
-  width: 24px;
-  height: 24px;
+  width: 28px;
+  height: 28px;
   border-radius: 4px;
   background: var(--bg-surface);
   border: 1px solid var(--border);
-  font-size: 13px;
+  font-size: 15px;
   font-weight: 600;
   display: inline-flex;
   align-items: center;
@@ -640,15 +580,15 @@ kbd {
 
 .btn-reset-mini {
   width: auto;
-  padding: 0 6px;
-  font-size: 10px;
+  padding: 0 8px;
+  font-size: 12px;
   color: var(--text-secondary);
 }
 
 .stepper-val {
   flex: 1;
   text-align: center;
-  font-size: 12px;
+  font-size: 15px;
   font-weight: 600;
 }
 
@@ -661,8 +601,8 @@ kbd {
 }
 
 .slider-row label {
-  width: 34px;
-  font-size: 12px;
+  width: 44px;
+  font-size: 14px;
   color: var(--text-secondary);
   flex-shrink: 0;
 }
@@ -677,9 +617,9 @@ kbd {
 }
 
 .slider-val {
-  width: 36px;
+  width: 44px;
   text-align: right;
-  font-size: 11px;
+  font-size: 13px;
   color: var(--text-secondary);
   flex-shrink: 0;
 }
@@ -697,7 +637,7 @@ kbd {
 
 /* ── Right Side Panel ──────────────────────────────────────────────── */
 .side-panel {
-  width: 336px;
+  width: 390px;
   flex-shrink: 0;
   background: var(--bg-panel);
   border-left: 1px solid var(--border);
@@ -715,8 +655,8 @@ kbd {
 }
 
 .side-tab {
-  padding: 11px 8px;
-  font-size: 12px;
+  padding: 13px 10px;
+  font-size: 15px;
   font-weight: 600;
   color: var(--text-secondary);
   border-bottom: 2px solid transparent;
@@ -735,8 +675,8 @@ kbd {
 }
 
 .tab-badge {
-  font-size: 10px;
-  padding: 1px 6px;
+  font-size: 12px;
+  padding: 1px 7px;
   border-radius: 10px;
   background: var(--bg-surface);
   color: var(--text-secondary);
@@ -747,7 +687,7 @@ kbd {
   min-height: 0;
   display: flex;
   flex-direction: column;
-  padding: 12px;
+  padding: 14px;
   gap: 10px;
 }
 
@@ -756,9 +696,9 @@ kbd {
   background: var(--bg-chassis);
   border: 1px solid var(--border);
   border-radius: 5px;
-  padding: 8px 10px;
+  padding: 10px 12px;
   color: var(--text-primary);
-  font-size: 12px;
+  font-size: 14px;
   outline: none;
 }
 
@@ -810,10 +750,10 @@ kbd {
 }
 
 .song-num {
-  font-size: 11px;
+  font-size: 13px;
   font-weight: 600;
   color: var(--text-muted);
-  min-width: 26px;
+  min-width: 32px;
 }
 
 .song-item.active .song-num {
@@ -826,7 +766,7 @@ kbd {
 }
 
 .song-item-title {
-  font-size: 12px;
+  font-size: 15px;
   font-weight: 600;
   white-space: nowrap;
   overflow: hidden;
@@ -834,7 +774,7 @@ kbd {
 }
 
 .song-item-dur {
-  font-size: 11px;
+  font-size: 13px;
   color: var(--text-muted);
 }
 
@@ -846,9 +786,9 @@ kbd {
 }
 
 .btn-reserve {
-  font-size: 11px;
+  font-size: 13px;
   font-weight: 500;
-  padding: 3px 7px;
+  padding: 5px 10px;
   border-radius: 4px;
   background: var(--bg-surface);
   border: 1px solid var(--border);
@@ -887,7 +827,7 @@ kbd {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  font-size: 11px;
+  font-size: 13px;
   font-weight: 600;
   color: var(--text-secondary);
 }
@@ -901,7 +841,7 @@ kbd {
 }
 
 .queue-empty {
-  font-size: 11px;
+  font-size: 13px;
   color: var(--text-muted);
   text-align: center;
   padding: 10px 0;
@@ -912,11 +852,11 @@ kbd {
   align-items: center;
   justify-content: space-between;
   gap: 8px;
-  padding: 5px 8px;
+  padding: 6px 8px;
   background: var(--bg-chassis);
   border: 1px solid var(--border);
   border-radius: 5px;
-  font-size: 12px;
+  font-size: 14px;
 }
 
 .queue-item-title {

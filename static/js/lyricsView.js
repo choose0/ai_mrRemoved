@@ -103,7 +103,7 @@ window.LyricsView = (function () {
     if (lyrics.length === 0) {
       stageLineCurrent.textContent =
         lyricsStatus === "processing" || lyricsStatus === "pending"
-          ? "가사 및 음정을 분석하고 있습니다"
+          ? "가사를 분석하고 있습니다"
           : "가사가 등록되지 않았습니다";
       stageLineNext.textContent =
         lyricsStatus === "processing" || lyricsStatus === "pending"

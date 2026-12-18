@@ -1,9 +1,8 @@
 /**
  * Dual-stem HTML5 <audio> engine.
- * - Uses native HTML5 <audio>.volume directly for reliable playback (no MediaElementSource mute issues).
+ * - Uses native HTML5 <audio>.volume directly for reliable playback.
  * - Tempo uses native preservesPitch=true (no pitch drift, timeline stays locked).
  * - Key uses server-side FFmpeg pitch-shifting with debounced seamless track swap.
- * - Optional live mic monitoring + AnalyserNode for pitch visualization (no recording).
  */
 window.AudioEngine = (function () {
   const mrAudio = new Audio();
@@ -16,24 +15,11 @@ window.AudioEngine = (function () {
   mrAudio.volume = mrVol;
   vocAudio.volume = vocVol;
 
-  // Web Audio Context used strictly for optional live mic
-  let ctx = null;
-  let micStream = null;
-  let micSource = null;
-  let micAnalyser = null;
-  let micMonitorGain = null;
-  let micDelay = null;
-  let micEchoFeedback = null;
-  let micEchoWet = null;
-  let micEnabled = false;
-
   // State
   let currentSongId = null;
   let semitones = 0;
   let quality = "fast";
   let tempo = 1.0;
-  let micMonitorVol = 0.0;
-  let echoWet = 0.15;
 
   let keyDebounceTimer = null;
   let keyRequestSeq = 0;
@@ -234,76 +220,6 @@ window.AudioEngine = (function () {
     }, 240);
   }
 
-  async function enableMic() {
-    if (!ctx) {
-      const AudioCtx = window.AudioContext || window.webkitAudioContext;
-      ctx = new AudioCtx();
-    }
-    if (ctx.state === "suspended") {
-      await ctx.resume();
-    }
-    if (micEnabled) return true;
-
-    micStream = await navigator.mediaDevices.getUserMedia({
-      audio: {
-        echoCancellation: true,
-        noiseSuppression: true,
-        autoGainControl: false,
-      },
-    });
-    micSource = ctx.createMediaStreamSource(micStream);
-    micAnalyser = ctx.createAnalyser();
-    micAnalyser.fftSize = 2048;
-
-    micMonitorGain = ctx.createGain();
-    micMonitorGain.gain.value = micMonitorVol;
-
-    micDelay = ctx.createDelay(1.0);
-    micDelay.delayTime.value = 0.22;
-    micEchoFeedback = ctx.createGain();
-    micEchoFeedback.gain.value = 0.3;
-    micEchoWet = ctx.createGain();
-    micEchoWet.gain.value = echoWet;
-
-    micSource.connect(micAnalyser);
-    micSource.connect(micMonitorGain);
-    micMonitorGain.connect(ctx.destination);
-
-    micMonitorGain.connect(micDelay);
-    micDelay.connect(micEchoFeedback);
-    micEchoFeedback.connect(micDelay);
-    micDelay.connect(micEchoWet);
-    micEchoWet.connect(ctx.destination);
-
-    micEnabled = true;
-    return true;
-  }
-
-  function disableMic() {
-    micEnabled = false;
-    if (micStream) {
-      micStream.getTracks().forEach((t) => t.stop());
-      micStream = null;
-    }
-    try { micSource?.disconnect(); } catch (_) {}
-    try { micMonitorGain?.disconnect(); } catch (_) {}
-    try { micDelay?.disconnect(); } catch (_) {}
-    try { micEchoFeedback?.disconnect(); } catch (_) {}
-    try { micEchoWet?.disconnect(); } catch (_) {}
-    micSource = null;
-    micAnalyser = null;
-  }
-
-  function setMicMonitorVolume(v) {
-    micMonitorVol = Math.max(0, Math.min(1, v));
-    if (micMonitorGain) micMonitorGain.gain.value = micMonitorVol;
-  }
-
-  function setEchoWet(v) {
-    echoWet = Math.max(0, Math.min(0.6, v));
-    if (micEchoWet) micEchoWet.gain.value = echoWet;
-  }
-
   return {
     loadSong,
     play,
@@ -314,18 +230,11 @@ window.AudioEngine = (function () {
     setMrVolume,
     setVocalsVolume,
     setKey,
-    enableMic,
-    disableMic,
-    setMicMonitorVolume,
-    setEchoWet,
     getCurrentTime: () => mrAudio.currentTime || 0,
     getDuration: () => mrAudio.duration || 0,
     isPlaying: () => !mrAudio.paused,
     getSemitones: () => semitones,
     getQuality: () => quality,
-    getMicAnalyser: () => (micEnabled ? micAnalyser : null),
-    getSampleRate: () => (ctx ? ctx.sampleRate : 44100),
-    isMicEnabled: () => micEnabled,
     onTimeUpdate: (cb) => { onTimeUpdateCb = cb; },
     onPlayState: (cb) => { onPlayStateCb = cb; },
     onEnded: (cb) => { onEndedCb = cb; },

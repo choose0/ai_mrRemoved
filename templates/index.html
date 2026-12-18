@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>MR STUDIO</title>
   <link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/variable/pretendardvariable-dynamic-subset.min.css" />
-  <link rel="stylesheet" href="/static/css/style.css" />
+  <link rel="stylesheet" href="/static/css/style.css?v=3" />
 </head>
 <body>
   <div class="app-shell">
@@ -24,12 +24,6 @@
 
       <div class="topbar-right">
         <button id="btn-lyrics-modal" class="btn-tool" disabled>가사 관리</button>
-        <button id="btn-toggle-pitch" class="btn-tool">음정 그래프</button>
-        <button id="btn-toggle-mic" class="btn-tool">마이크 꺼짐</button>
-        <div id="score-pill" class="score-board hidden">
-          <span class="score-label">점수</span>
-          <span id="score-value" class="score-num mono">0</span>
-        </div>
       </div>
     </header>
 
@@ -44,20 +38,13 @@
                 <button id="btn-mode-stage" class="hud-tab active">자막 모드</button>
                 <button id="btn-mode-full" class="hud-tab">전체 가사</button>
               </div>
-              <span id="aux-status-pill" class="hud-status hidden">가사 및 음정 분석 중</span>
+              <span id="aux-status-pill" class="hud-status hidden">가사 분석 중</span>
             </div>
             <div class="hud-right">
+              <button id="btn-font-down" class="btn-console btn-xs" title="가사 작게">A-</button>
+              <button id="btn-font-up" class="btn-console btn-xs" title="가사 크게">A+</button>
               <span id="hud-key-badge" class="hud-badge mono">원키</span>
               <span id="hud-tempo-badge" class="hud-badge mono">100%</span>
-            </div>
-          </div>
-
-          <!-- Toggleable Pitch Roll -->
-          <div id="pitch-panel" class="pitch-panel hidden">
-            <canvas id="pitch-canvas" width="960" height="104"></canvas>
-            <div class="pitch-legend">
-              <span class="legend-item"><i class="dot-target"></i>원곡 음정</span>
-              <span class="legend-item"><i class="dot-user"></i>내 음정 <strong id="user-note-label" class="mono">--</strong></span>
             </div>
           </div>
 
@@ -160,18 +147,6 @@
               <label>원곡</label>
               <input id="slider-voc-vol" type="range" min="0" max="1" step="0.02" value="0" />
               <span id="val-voc-vol" class="slider-val mono">0%</span>
-            </div>
-            <div id="mic-mixer-rows" class="hidden">
-              <div class="slider-row">
-                <label>모니터</label>
-                <input id="slider-mic-vol" type="range" min="0" max="1" step="0.02" value="0" />
-                <span id="val-mic-vol" class="slider-val mono">0%</span>
-              </div>
-              <div class="slider-row">
-                <label>에코</label>
-                <input id="slider-echo" type="range" min="0" max="0.6" step="0.05" value="0.15" />
-                <span id="val-echo" class="slider-val mono">15%</span>
-              </div>
             </div>
           </div>
         </section>
@@ -296,9 +271,8 @@
     </div>
   </div>
 
-  <script src="/static/js/audioEngine.js"></script>
-  <script src="/static/js/lyricsView.js"></script>
-  <script src="/static/js/pitchCanvas.js"></script>
-  <script src="/static/js/app.js"></script>
+  <script src="/static/js/audioEngine.js?v=3"></script>
+  <script src="/static/js/lyricsView.js?v=3"></script>
+  <script src="/static/js/app.js?v=3"></script>
 </body>
 </html>

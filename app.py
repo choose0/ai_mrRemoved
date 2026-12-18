@@ -9,7 +9,7 @@ from pathlib import Path
 
 from flask import Flask, jsonify, render_template, request, send_file
 
-from services import downloader, lyrics_search, pitch_extractor, pitch_shifter, separator, store, transcriber
+from services import downloader, lyrics_search, pitch_shifter, separator, store, transcriber
 
 BASE_DIR = Path(__file__).resolve().parent
 UPLOAD_TMP_DIR = BASE_DIR / "data" / "tmp_uploads"
@@ -21,6 +21,7 @@ LRC_TIME_RE = re.compile(r"\[(\d{2}):(\d{2})\.(\d{2,3})\]")
 app = Flask(__name__, template_folder="templates", static_folder="static")
 app.config["MAX_CONTENT_LENGTH"] = 200 * 1024 * 1024  # 200 MB
 app.config["TEMPLATES_AUTO_RELOAD"] = True
+app.config["SEND_FILE_MAX_AGE_DEFAULT"] = 0
 
 _sep_executor = ThreadPoolExecutor(max_workers=1)
 _aux_executor = ThreadPoolExecutor(max_workers=2)
@@ -79,18 +80,8 @@ def _run_lyrics_job(
         store.update_song(song_id, lyrics_status="error")
 
 
-def _run_pitch_job(song_id: str, vocals_path: Path) -> None:
-    try:
-        store.update_song(song_id, pitch_status="processing")
-        pitch = pitch_extractor.extract_pitch(str(vocals_path))
-        store.save_pitch(song_id, pitch)
-        store.update_song(song_id, pitch_status="done")
-    except Exception:
-        store.update_song(song_id, pitch_status="error")
-
-
 def _schedule_aux_analysis(song_id: str) -> None:
-    """Run lyrics and pitch extraction in parallel if pending."""
+    """Run lyrics extraction in background if pending."""
     meta = store.get_song(song_id)
     if not meta or meta.get("status") != "ready":
         return
@@ -102,26 +93,18 @@ def _schedule_aux_analysis(song_id: str) -> None:
     with _active_aux_lock:
         if song_id in _active_aux:
             return
-        need_lyrics = meta.get("lyrics_status") == "pending"
-        need_pitch = meta.get("pitch_status") == "pending"
-        if not (need_lyrics or need_pitch):
+        if meta.get("lyrics_status") != "pending":
             return
         _active_aux.add(song_id)
 
-    def _run_both():
+    def _run():
         try:
-            futs = []
-            if need_lyrics:
-                futs.append(_aux_executor.submit(_run_lyrics_job, song_id, vocals_path))
-            if need_pitch:
-                futs.append(_aux_executor.submit(_run_pitch_job, song_id, vocals_path))
-            for f in futs:
-                f.result()
+            _aux_executor.submit(_run_lyrics_job, song_id, vocals_path).result()
         finally:
             with _active_aux_lock:
                 _active_aux.discard(song_id)
 
-    threading.Thread(target=_run_both, daemon=True).start()
+    threading.Thread(target=_run, daemon=True).start()
 
 
 def _run_file_pipeline(song_id: str, input_path: Path) -> None:
@@ -298,9 +281,7 @@ def api_get_song(song_id: str):
     meta = store.get_song(song_id)
     if not meta:
         return jsonify({"error": "곡을 찾을 수 없습니다."}), 404
-    if meta.get("status") == "ready" and (
-        meta.get("lyrics_status") == "pending" or meta.get("pitch_status") == "pending"
-    ):
+    if meta.get("status") == "ready" and meta.get("lyrics_status") == "pending":
         _schedule_aux_analysis(song_id)
         meta = store.get_song(song_id)
     return jsonify({"song": meta})
@@ -435,16 +416,6 @@ def api_retranscribe_lyrics(song_id: str):
     _aux_executor.submit(_run_lyrics_job, song_id, vocals_path, language, True)
     return jsonify({"status": "processing"})
 
-
-@app.route("/api/songs/<song_id>/pitch", methods=["GET"])
-def api_get_pitch(song_id: str):
-    meta = store.get_song(song_id)
-    if not meta:
-        return jsonify({"error": "곡을 찾을 수 없습니다."}), 404
-    return jsonify({
-        "status": meta.get("pitch_status", "pending"),
-        "pitch": store.load_pitch(song_id),
-    })
 
 
 if __name__ == "__main__":

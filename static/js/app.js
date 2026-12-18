@@ -12,17 +12,15 @@
   const nextQueuePill = el("next-queue-pill");
   const nextQueueTitle = el("next-queue-title");
   const btnLyricsModal = el("btn-lyrics-modal");
-  const btnTogglePitch = el("btn-toggle-pitch");
-  const btnToggleMic = el("btn-toggle-mic");
-  const scorePill = el("score-pill");
 
-  // Monitor HUD & Pitch
+  // Monitor HUD
   const btnModeStage = el("btn-mode-stage");
   const btnModeFull = el("btn-mode-full");
+  const btnFontDown = el("btn-font-down");
+  const btnFontUp = el("btn-font-up");
   const auxStatusPill = el("aux-status-pill");
   const hudKeyBadge = el("hud-key-badge");
   const hudTempoBadge = el("hud-tempo-badge");
-  const pitchPanel = el("pitch-panel");
 
   // Seek & Transport
   const timeCurrent = el("time-current");
@@ -59,11 +57,6 @@
   const valMrVol = el("val-mr-vol");
   const sliderVocVol = el("slider-voc-vol");
   const valVocVol = el("val-voc-vol");
-  const micMixerRows = el("mic-mixer-rows");
-  const sliderMicVol = el("slider-mic-vol");
-  const valMicVol = el("val-mic-vol");
-  const sliderEcho = el("slider-echo");
-  const valEcho = el("val-echo");
 
   // Right Side Panel (2 tabs: library, add)
   const sideTabs = document.querySelectorAll(".side-tab");
@@ -325,8 +318,6 @@
 
     currentSemitones = 0;
     updateKeyDisplay();
-    PitchCanvas.setSemitones(0);
-    PitchCanvas.resetScore();
 
     const res = await fetch(`/api/songs/${songId}`);
     const { song } = await res.json();
@@ -338,7 +329,7 @@
     seekbar.max = AudioEngine.getDuration() || song.duration || 100;
 
     await loadAuxData(songId);
-    if (song.lyrics_status !== "done" || song.pitch_status !== "done") {
+    if (song.lyrics_status !== "done") {
       startAuxPolling(songId);
     }
     if (autoPlay) {
@@ -347,21 +338,12 @@
   }
 
   async function loadAuxData(songId) {
-    const [lyrRes, pitRes] = await Promise.all([
-      fetch(`/api/songs/${songId}/lyrics`),
-      fetch(`/api/songs/${songId}/pitch`),
-    ]);
+    const lyrRes = await fetch(`/api/songs/${songId}/lyrics`);
     const lyrData = await lyrRes.json();
-    const pitData = await pitRes.json();
 
     LyricsView.setLyrics(lyrData.lyrics || [], lyrData.status);
-    PitchCanvas.setPitchData(pitData.pitch || []);
 
-    const busy =
-      lyrData.status === "processing" ||
-      lyrData.status === "pending" ||
-      pitData.status === "processing" ||
-      pitData.status === "pending";
+    const busy = lyrData.status === "processing" || lyrData.status === "pending";
     auxStatusPill.classList.toggle("hidden", !busy);
   }
 
@@ -377,10 +359,7 @@
       const { song } = await res.json();
       await loadAuxData(songId);
 
-      if (
-        (song.lyrics_status === "done" || song.lyrics_status === "error") &&
-        (song.pitch_status === "done" || song.pitch_status === "error")
-      ) {
+      if (song.lyrics_status === "done" || song.lyrics_status === "error") {
         clearInterval(auxPollTimer);
         auxStatusPill.classList.add("hidden");
       }
@@ -500,7 +479,6 @@
     if (clamped === currentSemitones) return;
     currentSemitones = clamped;
     updateKeyDisplay();
-    PitchCanvas.setSemitones(currentSemitones);
     AudioEngine.setKey(currentSemitones, currentQuality);
   }
 
@@ -588,7 +566,6 @@
       timeDuration.textContent = fmtTime(dur);
     }
     LyricsView.updateTime(t);
-    PitchCanvas.draw(t, AudioEngine.getMicAnalyser(), AudioEngine.getSampleRate());
   });
 
   AudioEngine.onPlayState((playing) => {
@@ -625,7 +602,6 @@
   btnPlay.addEventListener("click", () => AudioEngine.togglePlay());
   btnRestart.addEventListener("click", () => {
     AudioEngine.seek(0);
-    PitchCanvas.resetScore();
     AudioEngine.play();
   });
   btnBack5.addEventListener("click", () => AudioEngine.seek(AudioEngine.getCurrentTime() - 5));
@@ -672,45 +648,6 @@
     const v = parseFloat(sliderVocVol.value);
     valVocVol.textContent = `${Math.round(v * 100)}%`;
     AudioEngine.setVocalsVolume(v);
-  });
-
-  sliderMicVol.addEventListener("input", () => {
-    const v = parseFloat(sliderMicVol.value);
-    valMicVol.textContent = `${Math.round(v * 100)}%`;
-    AudioEngine.setMicMonitorVolume(v);
-  });
-
-  sliderEcho.addEventListener("input", () => {
-    const v = parseFloat(sliderEcho.value);
-    valEcho.textContent = `${Math.round(v * 100)}%`;
-    AudioEngine.setEchoWet(v);
-  });
-
-  btnTogglePitch.addEventListener("click", () => {
-    const open = pitchPanel.classList.toggle("hidden") === false;
-    btnTogglePitch.classList.toggle("active", open);
-    PitchCanvas.setVisible(open);
-    PitchCanvas.draw(AudioEngine.getCurrentTime(), AudioEngine.getMicAnalyser(), AudioEngine.getSampleRate());
-  });
-
-  btnToggleMic.addEventListener("click", async () => {
-    if (AudioEngine.isMicEnabled()) {
-      AudioEngine.disableMic();
-      btnToggleMic.textContent = "마이크 꺼짐";
-      btnToggleMic.classList.remove("active");
-      scorePill.classList.add("hidden");
-      micMixerRows.classList.add("hidden");
-    } else {
-      try {
-        await AudioEngine.enableMic();
-        btnToggleMic.textContent = "마이크 켜짐";
-        btnToggleMic.classList.add("active");
-        scorePill.classList.remove("hidden");
-        micMixerRows.classList.remove("hidden");
-      } catch (e) {
-        alert(`마이크를 열 수 없습니다: ${e.message}`);
-      }
-    }
   });
 
   // ── Unified Lyrics Management Modal ───────────────────────────────────────
@@ -946,12 +883,21 @@
       changeKey(currentSemitones - 1);
     } else if (e.code === "KeyR" && !e.ctrlKey && !e.metaKey) {
       AudioEngine.seek(0);
-      PitchCanvas.resetScore();
       AudioEngine.play();
     }
   });
 
   // Init
+  let lyricScale = parseFloat(localStorage.getItem("mr_lyric_scale") || "1.0");
+  const applyLyricScale = (next) => {
+    lyricScale = Math.max(0.7, Math.min(1.6, Math.round(next * 10) / 10));
+    document.documentElement.style.setProperty("--lyric-scale", String(lyricScale));
+    localStorage.setItem("mr_lyric_scale", String(lyricScale));
+  };
+  applyLyricScale(lyricScale);
+  btnFontDown?.addEventListener("click", () => applyLyricScale(lyricScale - 0.1));
+  btnFontUp?.addEventListener("click", () => applyLyricScale(lyricScale + 0.1));
+
   renderQueue();
   refreshLibrary();
 })();

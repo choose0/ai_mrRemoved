@@ -74,7 +74,6 @@ def create_song(
             "progress": 0 if status != "ready" else 100,
             "stage_label": stage_label,
             "lyrics_status": "pending",
-            "pitch_status": "pending",
             "error": None,
             "created_at": time.time(),
         }
@@ -146,16 +145,6 @@ def load_lyrics(song_id: str) -> list[dict]:
         return _read_json(song_dir(song_id) / "lyrics.json", [])
 
 
-def save_pitch(song_id: str, pitch: list[dict]) -> None:
-    with _lock:
-        _write_json_atomic(song_dir(song_id) / "pitch.json", pitch)
-
-
-def load_pitch(song_id: str) -> list[dict]:
-    with _lock:
-        return _read_json(song_dir(song_id) / "pitch.json", [])
-
-
 def _link_or_copy(src: Path, dst: Path) -> None:
     if dst.exists():
         return
@@ -213,7 +202,6 @@ def import_legacy_songs() -> int:
                 "progress": 100,
                 "stage_label": "준비 완료",
                 "lyrics_status": "pending",
-                "pitch_status": "pending",
                 "error": None,
                 "created_at": folder.stat().st_mtime,
             }
