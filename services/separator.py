@@ -2,6 +2,7 @@
 
 import subprocess
 import threading
+import time
 from pathlib import Path
 
 import numpy as np
@@ -26,7 +27,7 @@ def _get_model():
         return _model
 
 
-def separate(input_path: Path, output_dir: Path) -> tuple[Path, Path, float]:
+def separate(input_path: Path, output_dir: Path, progress_cb=None) -> tuple[Path, Path, float]:
     """Separate input audio into mr.wav and vocals.wav inside output_dir."""
     input_path = Path(input_path)
     output_dir = Path(output_dir)
@@ -36,6 +37,7 @@ def separate(input_path: Path, output_dir: Path) -> tuple[Path, Path, float]:
     target_sr = model.samplerate  # 44100
 
     tmp_wav = output_dir / "_decoded_input.wav"
+    stop_tick = threading.Event()
     try:
         subprocess.run(
             [
@@ -62,6 +64,18 @@ def separate(input_path: Path, output_dir: Path) -> tuple[Path, Path, float]:
         ref_std = ref.std() + 1e-8
         wav_norm = (wav - ref_mean) / ref_std
 
+        if progress_cb:
+            est_sec = max(25.0, duration * (0.15 if _device == "cuda" else 0.45))
+            start_ts = time.monotonic()
+
+            def _ticker():
+                while not stop_tick.wait(1.2):
+                    elapsed = time.monotonic() - start_ts
+                    pct = 35 + int(min(1.0, elapsed / est_sec) * 57)  # 35% ~ 92%
+                    progress_cb(min(92, pct))
+
+            threading.Thread(target=_ticker, daemon=True).start()
+
         with torch.no_grad():
             sources = apply_model(
                 model,
@@ -72,6 +86,9 @@ def separate(input_path: Path, output_dir: Path) -> tuple[Path, Path, float]:
                 overlap=0.1,
                 progress=False,
             )[0]
+        stop_tick.set()
+        if progress_cb:
+            progress_cb(95)
 
         sources = sources * ref_std + ref_mean
         sources = sources.cpu().numpy()
@@ -91,6 +108,7 @@ def separate(input_path: Path, output_dir: Path) -> tuple[Path, Path, float]:
 
         return mr_path, vocals_path, duration
     finally:
+        stop_tick.set()
         if tmp_wav.exists():
             try:
                 tmp_wav.unlink()

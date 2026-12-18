@@ -250,7 +250,7 @@
       title.textContent = song.title || "제목 없음";
 
       const dur = document.createElement("div");
-      dur.className = "song-item-dur mono";
+      dur.className = "song-item-dur mono" + (song.status === "error" ? " song-error" : "");
       dur.textContent = song.status === "ready" ? fmtTime(song.duration) : (song.stage_label || song.status);
 
       info.appendChild(title);
@@ -299,7 +299,13 @@
       li.addEventListener("click", () => {
         if (song.status === "ready") {
           openSong(song.id, false);
-        } else if (song.status !== "error") {
+        } else if (song.status === "error") {
+          switchSideTab("add");
+          clearInterval(pollTimer);
+          uploadProgressBox.classList.add("hidden");
+          uploadErrorBox.textContent = song.error || "처리 중 중단된 곡입니다. 삭제 후 다시 추가해주세요.";
+          uploadErrorBox.classList.remove("hidden");
+        } else {
           switchSideTab("add");
           watchSongProgress(song.id);
         }
@@ -370,10 +376,25 @@
     clearInterval(pollTimer);
     uploadErrorBox.classList.add("hidden");
     uploadProgressBox.classList.remove("hidden");
+    let consecutiveErrors = 0;
 
     const check = async () => {
+      const controller = new AbortController();
+      const timeoutId = setTimeout(() => controller.abort(), 8000);
       try {
-        const res = await fetch(`/api/songs/${songId}`);
+        const res = await fetch(`/api/songs/${songId}`, { signal: controller.signal });
+        clearTimeout(timeoutId);
+        if (res.status === 404) {
+          clearInterval(pollTimer);
+          uploadProgressBox.classList.add("hidden");
+          uploadErrorBox.textContent = "곡이 삭제되었거나 존재하지 않습니다.";
+          uploadErrorBox.classList.remove("hidden");
+          refreshLibrary();
+          return;
+        }
+        if (!res.ok) throw new Error(`서버 오류 (${res.status})`);
+        consecutiveErrors = 0;
+
         const { song } = await res.json();
         uploadStageLabel.textContent = song.stage_label || "처리 중...";
         uploadProgressPct.textContent = `${song.progress ?? 0}%`;
@@ -393,9 +414,15 @@
           refreshLibrary();
         }
       } catch (e) {
+        clearTimeout(timeoutId);
+        consecutiveErrors += 1;
+        if (consecutiveErrors < 3) {
+          uploadStageLabel.textContent = "서버 응답 대기 중...";
+          return;
+        }
         clearInterval(pollTimer);
         uploadProgressBox.classList.add("hidden");
-        uploadErrorBox.textContent = e.message;
+        uploadErrorBox.textContent = "서버와의 연결이 끊겼습니다. 서버 실행 상태를 확인한 뒤 다시 시도해주세요.";
         uploadErrorBox.classList.remove("hidden");
       }
     };

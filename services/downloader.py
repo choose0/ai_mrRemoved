@@ -21,11 +21,30 @@ def probe_youtube(url: str) -> dict:
     }
 
 
-def download_youtube(url: str, output_dir: Path, file_id: str) -> tuple[Path, str, str, float]:
+def download_youtube(
+    url: str,
+    output_dir: Path,
+    file_id: str,
+    progress_cb=None,
+) -> tuple[Path, str, str, float]:
     """Download best audio stream directly (no mp3 re-encode) and return (path, title, video_id, duration)."""
     output_dir = Path(output_dir)
     output_dir.mkdir(parents=True, exist_ok=True)
     output_template = str(output_dir / f"{file_id}.%(ext)s")
+
+    last_pct = [-1]
+
+    def _hook(d):
+        if not progress_cb:
+            return
+        if d.get("status") == "downloading":
+            total = d.get("total_bytes") or d.get("total_bytes_estimate") or 0
+            downloaded = d.get("downloaded_bytes") or 0
+            if total > 0:
+                pct = 10 + int((downloaded / total) * 22)  # 10% ~ 32%
+                if pct != last_pct[0]:
+                    last_pct[0] = pct
+                    progress_cb(pct)
 
     ydl_opts = {
         "format": "bestaudio/best",
@@ -33,6 +52,7 @@ def download_youtube(url: str, output_dir: Path, file_id: str) -> tuple[Path, st
         "noplaylist": True,
         "quiet": True,
         "no_warnings": True,
+        "progress_hooks": [_hook],
     }
 
     with yt_dlp.YoutubeDL(ydl_opts) as ydl:

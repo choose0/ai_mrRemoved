@@ -209,3 +209,31 @@ def import_legacy_songs() -> int:
             imported += 1
 
     return imported
+
+
+def recover_interrupted_jobs(tmp_upload_dir: Optional[Path] = None) -> int:
+    """Mark in-flight jobs as interrupted after a server restart and clean orphaned temp uploads."""
+    recovered = 0
+    with _lock:
+        for meta in list_songs():
+            sid = meta["id"]
+            st = meta.get("status")
+            if st in ("downloading", "separating"):
+                update_song(
+                    sid,
+                    status="error",
+                    stage_label="중단됨",
+                    error="서버가 종료되어 처리가 중단되었습니다. 곡을 삭제한 뒤 다시 추가해주세요.",
+                )
+                recovered += 1
+            elif st == "ready" and meta.get("lyrics_status") == "processing":
+                update_song(sid, lyrics_status="pending")
+
+    if tmp_upload_dir and Path(tmp_upload_dir).exists():
+        for p in Path(tmp_upload_dir).iterdir():
+            if p.is_file():
+                try:
+                    p.unlink()
+                except OSError:
+                    pass
+    return recovered

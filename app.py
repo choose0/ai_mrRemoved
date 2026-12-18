@@ -109,9 +109,13 @@ def _schedule_aux_analysis(song_id: str) -> None:
 
 def _run_file_pipeline(song_id: str, input_path: Path) -> None:
     try:
-        store.update_song(song_id, status="separating", progress=25, stage_label="보컬과 반주(MR)를 분리하는 중...")
+        store.update_song(song_id, status="separating", progress=35, stage_label="보컬과 반주(MR)를 분리하는 중...")
         sdir = store.song_dir(song_id)
-        _, _, duration = separator.separate(input_path, sdir)
+        _, _, duration = separator.separate(
+            input_path,
+            sdir,
+            progress_cb=lambda p: store.update_song(song_id, progress=p),
+        )
         store.update_song(
             song_id,
             status="ready",
@@ -134,7 +138,12 @@ def _run_youtube_pipeline(song_id: str, url: str) -> None:
     downloaded = None
     try:
         store.update_song(song_id, status="downloading", progress=10, stage_label="유튜브 오디오 다운로드 중...")
-        downloaded, title, _, duration = downloader.download_youtube(url, UPLOAD_TMP_DIR, song_id)
+        downloaded, title, _, duration = downloader.download_youtube(
+            url,
+            UPLOAD_TMP_DIR,
+            song_id,
+            progress_cb=lambda p: store.update_song(song_id, progress=p),
+        )
         store.update_song(
             song_id,
             title=title,
@@ -144,7 +153,11 @@ def _run_youtube_pipeline(song_id: str, url: str) -> None:
             stage_label="보컬과 반주(MR)를 분리하는 중...",
         )
         sdir = store.song_dir(song_id)
-        _, _, sep_duration = separator.separate(downloaded, sdir)
+        _, _, sep_duration = separator.separate(
+            downloaded,
+            sdir,
+            progress_cb=lambda p: store.update_song(song_id, progress=p),
+        )
         store.update_song(
             song_id,
             status="ready",
@@ -163,8 +176,14 @@ def _run_youtube_pipeline(song_id: str, url: str) -> None:
                 pass
 
 
-# Import existing separated tracks from backend/outputs/htdemucs/
+# Import existing separated tracks & recover any jobs interrupted by server shutdown
 store.import_legacy_songs()
+store.recover_interrupted_jobs(UPLOAD_TMP_DIR)
+
+
+@app.route("/api/health", methods=["GET"])
+def api_health():
+    return jsonify({"ok": True})
 
 
 @app.route("/")
