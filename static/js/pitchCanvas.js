@@ -137,7 +137,7 @@ window.PitchCanvas = (function () {
 
     // Playhead line
     const nowX = timeToX(currentTime);
-    ctx.strokeStyle = "rgba(255,255,255,0.25)";
+    ctx.strokeStyle = "rgba(255, 255, 255, 0.35)";
     ctx.beginPath();
     ctx.moveTo(nowX, 0);
     ctx.lineTo(nowX, H);
@@ -145,7 +145,7 @@ window.PitchCanvas = (function () {
 
     // Target melody curve (shifted by semitones)
     if (slice.length > 1) {
-      ctx.strokeStyle = "#60a5fa";
+      ctx.strokeStyle = "#3b82f6";
       ctx.lineWidth = 2.5;
       ctx.lineJoin = "round";
       ctx.beginPath();

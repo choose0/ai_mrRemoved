@@ -1,22 +1,84 @@
 /**
- * Main application controller: library, upload/YouTube flow, two-stage polling,
- * studio controls, and keyboard shortcuts.
+ * Main application controller for MR STUDIO.
+ * Manages library, reservation queue, 2-tab side panel, unified lyrics management modal,
+ * upload/YouTube processing, steppers, and keyboard shortcuts.
  */
 (function () {
   const el = (id) => document.getElementById(id);
 
-  // Views
-  const viewUpload = el("view-upload");
-  const viewSing = el("view-sing");
+  // Topbar
+  const activeSongNum = el("active-song-num");
+  const singSongTitle = el("sing-song-title");
+  const nextQueuePill = el("next-queue-pill");
+  const nextQueueTitle = el("next-queue-title");
+  const btnLyricsModal = el("btn-lyrics-modal");
+  const btnTogglePitch = el("btn-toggle-pitch");
+  const btnToggleMic = el("btn-toggle-mic");
+  const scorePill = el("score-pill");
 
-  // Sidebar
-  const songListEl = el("song-list");
+  // Monitor HUD & Pitch
+  const btnModeStage = el("btn-mode-stage");
+  const btnModeFull = el("btn-mode-full");
+  const auxStatusPill = el("aux-status-pill");
+  const hudKeyBadge = el("hud-key-badge");
+  const hudTempoBadge = el("hud-tempo-badge");
+  const pitchPanel = el("pitch-panel");
+
+  // Seek & Transport
+  const timeCurrent = el("time-current");
+  const timeDuration = el("time-duration");
+  const seekbar = el("seekbar");
+  const btnPlay = el("btn-play");
+  const iconPlay = el("icon-play");
+  const iconPause = el("icon-pause");
+  const playLabel = el("play-label");
+  const btnRestart = el("btn-restart");
+  const btnBack5 = el("btn-back5");
+  const btnFwd5 = el("btn-fwd5");
+  const btnNextSong = el("btn-next-song");
+
+  // Key
+  const btnKeyDown = el("btn-key-down");
+  const btnKeyUp = el("btn-key-up");
+  const btnKeyReset = el("btn-key-reset");
+  const btnKeyQuality = el("btn-key-quality");
+  const keyValueEl = el("key-value");
+  const keySpinner = el("key-spinner");
+
+  // Steppers & Mixer
+  const btnTempoDown = el("btn-tempo-down");
+  const btnTempoUp = el("btn-tempo-up");
+  const btnTempoReset = el("btn-tempo-reset");
+  const valTempo = el("val-tempo");
+  const btnSyncDown = el("btn-sync-down");
+  const btnSyncUp = el("btn-sync-up");
+  const btnSyncReset = el("btn-sync-reset");
+  const valSync = el("val-sync");
+
+  const sliderMrVol = el("slider-mr-vol");
+  const valMrVol = el("val-mr-vol");
+  const sliderVocVol = el("slider-voc-vol");
+  const valVocVol = el("val-voc-vol");
+  const micMixerRows = el("mic-mixer-rows");
+  const sliderMicVol = el("slider-mic-vol");
+  const valMicVol = el("val-mic-vol");
+  const sliderEcho = el("slider-echo");
+  const valEcho = el("val-echo");
+
+  // Right Side Panel (2 tabs: library, add)
+  const sideTabs = document.querySelectorAll(".side-tab");
+  const sidePanels = {
+    library: el("side-tab-library"),
+    add: el("side-tab-add"),
+  };
   const libraryCountEl = el("library-count");
-  const btnNewSong = el("btn-new-song");
-  const btnOpenLyricsDb = el("btn-open-lyrics-db");
+  const libraryFilterInput = el("library-filter");
+  const songListEl = el("song-list");
+  const queueCountEl = el("queue-count");
+  const queueListEl = el("queue-list");
 
-  // Upload controls
-  const modeTabs = document.querySelectorAll(".mode-tab");
+  // Add Song Tab
+  const addModeTabs = document.querySelectorAll(".add-mode-tab");
   const panelFile = el("panel-file");
   const panelYoutube = el("panel-youtube");
   const dropZone = el("drop-zone");
@@ -33,68 +95,28 @@
   const uploadProgressFill = el("upload-progress-fill");
   const uploadErrorBox = el("upload-error-box");
 
-  // Sing topbar
-  const singSongTitle = el("sing-song-title");
-  const topbarKeyBadge = el("topbar-key-badge");
-  const auxStatusPill = el("aux-status-pill");
-  const singLrcInput = el("sing-lrc-input");
-  const btnSearchLyrics = el("btn-search-lyrics");
-  const btnLoadLrc = el("btn-load-lrc");
-  const btnEditLyrics = el("btn-edit-lyrics");
-  const btnTogglePitch = el("btn-toggle-pitch");
-  const btnToggleMic = el("btn-toggle-mic");
-  const scorePill = el("score-pill");
-  const pitchPanel = el("pitch-panel");
-
-  // Deck controls
-  const timeCurrent = el("time-current");
-  const timeDuration = el("time-duration");
-  const seekbar = el("seekbar");
-  const btnPlay = el("btn-play");
-  const iconPlay = el("icon-play");
-  const iconPause = el("icon-pause");
-  const playLabel = el("play-label");
-  const btnRestart = el("btn-restart");
-  const btnBack5 = el("btn-back5");
-  const btnFwd5 = el("btn-fwd5");
-
-  const btnKeyDown = el("btn-key-down");
-  const btnKeyUp = el("btn-key-up");
-  const btnKeyReset = el("btn-key-reset");
-  const btnKeyQuality = el("btn-key-quality");
-  const keyValueEl = el("key-value");
-  const keySpinner = el("key-spinner");
-
-  const sliderTempo = el("slider-tempo");
-  const valTempo = el("val-tempo");
-  const sliderSync = el("slider-sync");
-  const valSync = el("val-sync");
-  const sliderMrVol = el("slider-mr-vol");
-  const valMrVol = el("val-mr-vol");
-  const sliderVocVol = el("slider-voc-vol");
-  const valVocVol = el("val-voc-vol");
-  const micMixerRows = el("mic-mixer-rows");
-  const sliderMicVol = el("slider-mic-vol");
-  const valMicVol = el("val-mic-vol");
-  const sliderEcho = el("slider-echo");
-  const valEcho = el("val-echo");
-
-  // Lyrics modal
+  // Unified Lyrics Management Modal
   const lyricsModal = el("lyrics-modal");
   const btnCloseLyricsModal = el("btn-close-lyrics-modal");
-  const lyricsTextarea = el("lyrics-editor-textarea");
-  const btnSaveLyrics = el("btn-save-lyrics");
-
-  // Lyrics search modal
-  const lyricsSearchModal = el("lyrics-search-modal");
-  const btnCloseSearchModal = el("btn-close-search-modal");
+  const modalTabs = document.querySelectorAll(".modal-tab");
+  const modalTabBodies = {
+    db: el("lyrics-tab-db"),
+    file: el("lyrics-tab-file"),
+    edit: el("lyrics-tab-edit"),
+  };
   const lyricsSearchInput = el("lyrics-search-input");
   const lyricsArtistInput = el("lyrics-artist-input");
   const btnRunLyricsSearch = el("btn-run-lyrics-search");
   const lyricsSearchStatus = el("lyrics-search-status");
   const lyricsSearchResults = el("lyrics-search-results");
+  const modalLrcDrop = el("modal-lrc-drop");
+  const singLrcInput = el("sing-lrc-input");
+  const lyricsTextarea = el("lyrics-editor-textarea");
+  const btnSaveLyrics = el("btn-save-lyrics");
 
   let songs = [];
+  let songNumberMap = new Map();
+  let queue = [];
   let activeSongId = null;
   let pendingLrcFile = null;
   let pollTimer = null;
@@ -102,6 +124,8 @@
   let isSeeking = false;
   let currentSemitones = 0;
   let currentQuality = "fast";
+  let currentTempo = 1.0;
+  let currentSync = 0.0;
 
   function fmtTime(sec) {
     if (!sec || isNaN(sec)) return "0:00";
@@ -115,17 +139,84 @@
     return s > 0 ? `+${s}` : `${s}`;
   }
 
-  function showUploadView() {
-    AudioEngine.pause();
-    activeSongId = null;
-    renderSongList();
-    viewSing.classList.add("hidden");
-    viewUpload.classList.remove("hidden");
+  function padNum(n) {
+    return String(n).padStart(3, "0");
   }
 
-  function showSingView() {
-    viewUpload.classList.add("hidden");
-    viewSing.classList.remove("hidden");
+  function switchSideTab(tabName) {
+    sideTabs.forEach((t) => t.classList.toggle("active", t.dataset.sideTab === tabName));
+    Object.entries(sidePanels).forEach(([k, panel]) => {
+      panel.classList.toggle("hidden", k !== tabName);
+    });
+  }
+
+  function switchLyricsModalTab(tabName) {
+    modalTabs.forEach((t) => t.classList.toggle("active", t.dataset.lyricsTab === tabName));
+    Object.entries(modalTabBodies).forEach(([k, body]) => {
+      body.classList.toggle("hidden", k !== tabName);
+    });
+    if (tabName === "edit") {
+      lyricsTextarea.value = LyricsView.toLrcText();
+    } else if (tabName === "db" && activeSongId && !lyricsSearchInput.value.trim()) {
+      const t = singSongTitle.textContent || "";
+      if (!t.startsWith("기존 곡 #")) lyricsSearchInput.value = t;
+    }
+  }
+
+  function renderQueue() {
+    queueCountEl.textContent = queue.length;
+    queueListEl.innerHTML = "";
+
+    if (queue.length === 0) {
+      const li = document.createElement("li");
+      li.className = "queue-empty";
+      li.textContent = "예약된 곡이 없습니다";
+      queueListEl.appendChild(li);
+      nextQueuePill.classList.add("hidden");
+      return;
+    }
+
+    nextQueueTitle.textContent = queue[0].title || "곡";
+    nextQueuePill.classList.remove("hidden");
+
+    queue.forEach((item, idx) => {
+      const li = document.createElement("li");
+      li.className = "queue-item";
+
+      const order = document.createElement("span");
+      order.className = "queue-order mono";
+      order.textContent = `#${idx + 1}`;
+
+      const title = document.createElement("span");
+      title.className = "queue-item-title";
+      title.textContent = item.title || "곡";
+
+      const rm = document.createElement("button");
+      rm.className = "song-del-btn";
+      rm.textContent = "✕";
+      rm.title = "예약 취소";
+      rm.addEventListener("click", () => {
+        queue.splice(idx, 1);
+        renderQueue();
+      });
+
+      li.appendChild(order);
+      li.appendChild(title);
+      li.appendChild(rm);
+      queueListEl.appendChild(li);
+    });
+  }
+
+  function addToQueue(song) {
+    queue.push(song);
+    renderQueue();
+  }
+
+  function playNextInQueue() {
+    if (queue.length === 0) return;
+    const next = queue.shift();
+    renderQueue();
+    openSong(next.id, true);
   }
 
   async function refreshLibrary() {
@@ -133,6 +224,8 @@
       const res = await fetch("/api/songs");
       const data = await res.json();
       songs = data.songs || [];
+      songNumberMap = new Map();
+      songs.forEach((s, idx) => songNumberMap.set(s.id, padNum(idx + 1)));
       renderSongList();
     } catch (e) {
       console.error("Failed to load library", e);
@@ -141,11 +234,20 @@
 
   function renderSongList() {
     libraryCountEl.textContent = songs.length;
+    const q = (libraryFilterInput.value || "").trim().toLowerCase();
     songListEl.innerHTML = "";
 
-    songs.forEach((song) => {
+    const filtered = q
+      ? songs.filter((s) => (s.title || "").toLowerCase().includes(q) || (songNumberMap.get(s.id) || "").includes(q))
+      : songs;
+
+    filtered.forEach((song) => {
       const li = document.createElement("li");
       li.className = `song-item ${song.id === activeSongId ? "active" : ""}`;
+
+      const num = document.createElement("span");
+      num.className = "song-num mono";
+      num.textContent = songNumberMap.get(song.id) || "---";
 
       const info = document.createElement("div");
       info.className = "song-item-info";
@@ -154,14 +256,27 @@
       title.className = "song-item-title";
       title.textContent = song.title || "제목 없음";
 
-      const meta = document.createElement("div");
-      meta.className = "song-item-meta";
-      const durText = song.duration ? fmtTime(song.duration) : "--:--";
-      const statusText = song.status === "ready" ? durText : (song.stage_label || song.status);
-      meta.textContent = statusText;
+      const dur = document.createElement("div");
+      dur.className = "song-item-dur mono";
+      dur.textContent = song.status === "ready" ? fmtTime(song.duration) : (song.stage_label || song.status);
 
       info.appendChild(title);
-      info.appendChild(meta);
+      info.appendChild(dur);
+
+      const actions = document.createElement("div");
+      actions.className = "song-actions";
+
+      if (song.status === "ready") {
+        const resBtn = document.createElement("button");
+        resBtn.className = "btn-reserve";
+        resBtn.textContent = "예약";
+        resBtn.title = "예약 목록에 추가";
+        resBtn.addEventListener("click", (e) => {
+          e.stopPropagation();
+          addToQueue(song);
+        });
+        actions.appendChild(resBtn);
+      }
 
       const delBtn = document.createElement("button");
       delBtn.className = "song-del-btn";
@@ -170,20 +285,29 @@
       delBtn.addEventListener("click", async (e) => {
         e.stopPropagation();
         await fetch(`/api/songs/${song.id}`, { method: "DELETE" });
+        queue = queue.filter((qItem) => qItem.id !== song.id);
+        renderQueue();
         if (activeSongId === song.id) {
-          showUploadView();
+          AudioEngine.pause();
+          activeSongId = null;
+          activeSongNum.textContent = "---";
+          singSongTitle.textContent = "곡을 선택하거나 오른쪽에서 추가하세요";
+          btnLyricsModal.disabled = true;
+          LyricsView.setHasSong(false);
         }
         refreshLibrary();
       });
+      actions.appendChild(delBtn);
 
+      li.appendChild(num);
       li.appendChild(info);
-      li.appendChild(delBtn);
+      li.appendChild(actions);
 
       li.addEventListener("click", () => {
         if (song.status === "ready") {
-          openSong(song.id);
+          openSong(song.id, false);
         } else if (song.status !== "error") {
-          showUploadView();
+          switchSideTab("add");
           watchSongProgress(song.id);
         }
       });
@@ -192,13 +316,13 @@
     });
   }
 
-  async function openSong(songId) {
+  async function openSong(songId, autoPlay = false) {
     clearInterval(auxPollTimer);
     activeSongId = songId;
+    btnLyricsModal.disabled = false;
+    LyricsView.setHasSong(true);
     renderSongList();
-    showSingView();
 
-    // Reset key & UI state
     currentSemitones = 0;
     updateKeyDisplay();
     PitchCanvas.setSemitones(0);
@@ -206,19 +330,23 @@
 
     const res = await fetch(`/api/songs/${songId}`);
     const { song } = await res.json();
+    activeSongNum.textContent = songNumberMap.get(songId) || "001";
     singSongTitle.textContent = song.title || "곡";
 
     await AudioEngine.loadSong(songId);
     timeDuration.textContent = fmtTime(AudioEngine.getDuration() || song.duration);
     seekbar.max = AudioEngine.getDuration() || song.duration || 100;
 
-    await loadAuxData(songId, song);
+    await loadAuxData(songId);
     if (song.lyrics_status !== "done" || song.pitch_status !== "done") {
       startAuxPolling(songId);
     }
+    if (autoPlay) {
+      AudioEngine.play();
+    }
   }
 
-  async function loadAuxData(songId, songMeta) {
+  async function loadAuxData(songId) {
     const [lyrRes, pitRes] = await Promise.all([
       fetch(`/api/songs/${songId}/lyrics`),
       fetch(`/api/songs/${songId}/pitch`),
@@ -229,8 +357,11 @@
     LyricsView.setLyrics(lyrData.lyrics || [], lyrData.status);
     PitchCanvas.setPitchData(pitData.pitch || []);
 
-    const busy = lyrData.status === "processing" || lyrData.status === "pending"
-      || pitData.status === "processing" || pitData.status === "pending";
+    const busy =
+      lyrData.status === "processing" ||
+      lyrData.status === "pending" ||
+      pitData.status === "processing" ||
+      pitData.status === "pending";
     auxStatusPill.classList.toggle("hidden", !busy);
   }
 
@@ -244,7 +375,7 @@
       const res = await fetch(`/api/songs/${songId}`);
       if (!res.ok) return;
       const { song } = await res.json();
-      await loadAuxData(songId, song);
+      await loadAuxData(songId);
 
       if (
         (song.lyrics_status === "done" || song.lyrics_status === "error") &&
@@ -273,7 +404,8 @@
           clearInterval(pollTimer);
           uploadProgressBox.classList.add("hidden");
           await refreshLibrary();
-          openSong(songId);
+          switchSideTab("library");
+          openSong(songId, false);
         } else if (song.status === "error") {
           clearInterval(pollTimer);
           uploadProgressBox.classList.add("hidden");
@@ -311,7 +443,8 @@
       await refreshLibrary();
       if (data.cached && data.song.status === "ready") {
         uploadProgressBox.classList.add("hidden");
-        openSong(data.song.id);
+        switchSideTab("library");
+        openSong(data.song.id, false);
       } else {
         watchSongProgress(data.song.id);
       }
@@ -342,7 +475,8 @@
       await refreshLibrary();
       if (data.cached && data.song.status === "ready") {
         uploadProgressBox.classList.add("hidden");
-        openSong(data.song.id);
+        switchSideTab("library");
+        openSong(data.song.id, false);
       } else {
         watchSongProgress(data.song.id);
       }
@@ -356,8 +490,8 @@
   function updateKeyDisplay() {
     const label = formatKeyLabel(currentSemitones);
     keyValueEl.textContent = label;
-    topbarKeyBadge.textContent = currentSemitones === 0 ? "원키" : `키 ${label}`;
-    topbarKeyBadge.classList.toggle("shifted", currentSemitones !== 0);
+    hudKeyBadge.textContent = currentSemitones === 0 ? "원키" : `키 ${label}`;
+    hudKeyBadge.classList.toggle("shifted", currentSemitones !== 0);
   }
 
   function changeKey(nextSemitones) {
@@ -370,14 +504,32 @@
     AudioEngine.setKey(currentSemitones, currentQuality);
   }
 
-  // ── Event Wiring ──────────────────────────────────────────────────────────
-  btnNewSong.addEventListener("click", showUploadView);
+  function setTempoVal(next) {
+    currentTempo = Math.max(0.7, Math.min(1.3, Math.round(next * 100) / 100));
+    const pct = `${Math.round(currentTempo * 100)}%`;
+    valTempo.textContent = pct;
+    hudTempoBadge.textContent = pct;
+    AudioEngine.setTempo(currentTempo);
+  }
 
-  modeTabs.forEach((tab) => {
+  function setSyncVal(next) {
+    currentSync = Math.max(-2.0, Math.min(2.0, Math.round(next * 10) / 10));
+    valSync.textContent = `${currentSync > 0 ? "+" : ""}${currentSync.toFixed(1)}s`;
+    LyricsView.setSyncOffset(currentSync);
+  }
+
+  // ── Side Tabs & Add Mode ──────────────────────────────────────────────────
+  sideTabs.forEach((tab) => {
+    tab.addEventListener("click", () => switchSideTab(tab.dataset.sideTab));
+  });
+
+  libraryFilterInput.addEventListener("input", renderSongList);
+
+  addModeTabs.forEach((tab) => {
     tab.addEventListener("click", () => {
-      modeTabs.forEach((t) => t.classList.remove("active"));
+      addModeTabs.forEach((t) => t.classList.remove("active"));
       tab.classList.add("active");
-      const mode = tab.dataset.tab;
+      const mode = tab.dataset.addMode;
       panelFile.classList.toggle("hidden", mode !== "file");
       panelYoutube.classList.toggle("hidden", mode !== "youtube");
     });
@@ -410,13 +562,13 @@
   uploadLrcInput.addEventListener("change", () => {
     const f = uploadLrcInput.files[0] || null;
     pendingLrcFile = f;
-    uploadLrcName.textContent = f ? f.name : "선택 안 됨";
+    uploadLrcName.textContent = f ? f.name : "없음";
     btnClearUploadLrc.classList.toggle("hidden", !f);
   });
   btnClearUploadLrc.addEventListener("click", () => {
     pendingLrcFile = null;
     uploadLrcInput.value = "";
-    uploadLrcName.textContent = "선택 안 됨";
+    uploadLrcName.textContent = "없음";
     btnClearUploadLrc.classList.add("hidden");
   });
 
@@ -425,7 +577,7 @@
     if (e.key === "Enter") submitYoutube();
   });
 
-  // AudioEngine callbacks
+  // ── AudioEngine Callbacks ─────────────────────────────────────────────────
   AudioEngine.onTimeUpdate((t, dur) => {
     if (!isSeeking) {
       seekbar.value = t;
@@ -445,13 +597,31 @@
     playLabel.textContent = playing ? "일시정지" : "재생";
   });
 
+  AudioEngine.onEnded(() => {
+    if (queue.length > 0) {
+      playNextInQueue();
+    }
+  });
+
   AudioEngine.onKeyLoading((loading) => {
     keySpinner.classList.toggle("hidden", !loading);
   });
 
   LyricsView.onSeek((sec) => AudioEngine.seek(sec));
 
-  // Transport
+  // ── Monitor Mode & Console Controls ───────────────────────────────────────
+  btnModeStage.addEventListener("click", () => {
+    btnModeStage.classList.add("active");
+    btnModeFull.classList.remove("active");
+    LyricsView.setMode("stage");
+  });
+
+  btnModeFull.addEventListener("click", () => {
+    btnModeFull.classList.add("active");
+    btnModeStage.classList.remove("active");
+    LyricsView.setMode("full");
+  });
+
   btnPlay.addEventListener("click", () => AudioEngine.togglePlay());
   btnRestart.addEventListener("click", () => {
     AudioEngine.seek(0);
@@ -460,6 +630,7 @@
   });
   btnBack5.addEventListener("click", () => AudioEngine.seek(AudioEngine.getCurrentTime() - 5));
   btnFwd5.addEventListener("click", () => AudioEngine.seek(AudioEngine.getCurrentTime() + 5));
+  btnNextSong.addEventListener("click", playNextInQueue);
 
   seekbar.addEventListener("mousedown", () => { isSeeking = true; });
   seekbar.addEventListener("touchstart", () => { isSeeking = true; });
@@ -471,7 +642,6 @@
     AudioEngine.seek(parseFloat(seekbar.value));
   });
 
-  // Key controls
   btnKeyDown.addEventListener("click", () => changeKey(currentSemitones - 1));
   btnKeyUp.addEventListener("click", () => changeKey(currentSemitones + 1));
   btnKeyReset.addEventListener("click", () => changeKey(0));
@@ -484,20 +654,14 @@
     }
   });
 
-  // Tempo & Sync
-  sliderTempo.addEventListener("input", () => {
-    const v = parseFloat(sliderTempo.value);
-    valTempo.textContent = `${Math.round(v * 100)}%`;
-    AudioEngine.setTempo(v);
-  });
+  btnTempoDown.addEventListener("click", () => setTempoVal(currentTempo - 0.05));
+  btnTempoUp.addEventListener("click", () => setTempoVal(currentTempo + 0.05));
+  btnTempoReset.addEventListener("click", () => setTempoVal(1.0));
 
-  sliderSync.addEventListener("input", () => {
-    const v = parseFloat(sliderSync.value);
-    valSync.textContent = `${v > 0 ? "+" : ""}${v.toFixed(1)}s`;
-    LyricsView.setSyncOffset(v);
-  });
+  btnSyncDown.addEventListener("click", () => setSyncVal(currentSync - 0.1));
+  btnSyncUp.addEventListener("click", () => setSyncVal(currentSync + 0.1));
+  btnSyncReset.addEventListener("click", () => setSyncVal(0.0));
 
-  // Mixer
   sliderMrVol.addEventListener("input", () => {
     const v = parseFloat(sliderMrVol.value);
     valMrVol.textContent = `${Math.round(v * 100)}%`;
@@ -522,7 +686,6 @@
     AudioEngine.setEchoWet(v);
   });
 
-  // Pitch graph & Mic toggles
   btnTogglePitch.addEventListener("click", () => {
     const open = pitchPanel.classList.toggle("hidden") === false;
     btnTogglePitch.classList.toggle("active", open);
@@ -550,20 +713,18 @@
     }
   });
 
-  // LRC, Lyrics Search & Lyrics Editor
-  function openLyricsDbModal() {
-    if (activeSongId) {
-      const t = singSongTitle.textContent || "";
-      lyricsSearchInput.value = t.startsWith("기존 곡 #") ? "" : t;
-    } else {
-      lyricsSearchInput.value = "";
-    }
-    lyricsArtistInput.value = "";
-    lyricsSearchStatus.textContent = "LRCLIB 무료 온라인 가사 DB에서 싱크(.lrc) 및 일반 가사를 검색합니다.";
-    lyricsSearchResults.innerHTML = "";
-    lyricsSearchModal.classList.remove("hidden");
+  // ── Unified Lyrics Management Modal ───────────────────────────────────────
+  btnLyricsModal.addEventListener("click", () => {
+    if (!activeSongId) return;
+    lyricsModal.classList.remove("hidden");
+    switchLyricsModalTab("db");
     lyricsSearchInput.focus();
-  }
+  });
+
+  btnCloseLyricsModal.addEventListener("click", () => lyricsModal.classList.add("hidden"));
+  modalTabs.forEach((tab) => {
+    tab.addEventListener("click", () => switchLyricsModalTab(tab.dataset.lyricsTab));
+  });
 
   function downloadLyricsFile(item) {
     const isSynced = Boolean(item.syncedLyrics);
@@ -602,7 +763,7 @@
       if (!res.ok) throw new Error(data.error || "검색 실패");
       const items = data.results || [];
       if (items.length === 0) {
-        lyricsSearchStatus.textContent = "검색 결과가 없습니다. 곡 제목이나 가수명을 다르게 입력해보세요.";
+        lyricsSearchStatus.textContent = "검색 결과가 없습니다.";
         return;
       }
       lyricsSearchStatus.textContent = `${items.length}개의 가사를 찾았습니다.`;
@@ -614,10 +775,9 @@
         topRow.className = "search-result-top";
 
         const info = document.createElement("div");
-        info.className = "search-result-info";
         const title = document.createElement("div");
         title.className = "search-result-title";
-        title.textContent = `${it.artistName} — ${it.trackName}`;
+        title.textContent = `${it.artistName} - ${it.trackName}`;
 
         const meta = document.createElement("div");
         meta.className = "search-result-meta";
@@ -629,11 +789,6 @@
         dur.textContent = it.duration ? fmtTime(it.duration) : "--:--";
         meta.appendChild(badge);
         meta.appendChild(dur);
-        if (it.albumName) {
-          const alb = document.createElement("span");
-          alb.textContent = it.albumName;
-          meta.appendChild(alb);
-        }
 
         info.appendChild(title);
         info.appendChild(meta);
@@ -646,7 +801,7 @@
         previewBox.textContent = it.syncedLyrics || it.plainLyrics || "(내용 없음)";
 
         const previewBtn = document.createElement("button");
-        previewBtn.className = "btn-secondary btn-sm";
+        previewBtn.className = "btn-console btn-xs";
         previewBtn.textContent = "미리보기";
         previewBtn.addEventListener("click", () => {
           const open = previewBox.classList.toggle("hidden") === false;
@@ -654,62 +809,59 @@
         });
 
         const dlBtn = document.createElement("button");
-        dlBtn.className = "btn-secondary btn-sm";
+        dlBtn.className = "btn-console btn-xs";
         dlBtn.textContent = it.syncedLyrics ? ".lrc 저장" : ".txt 저장";
         dlBtn.addEventListener("click", () => downloadLyricsFile(it));
 
+        const applyBtn = document.createElement("button");
+        applyBtn.className = "btn-primary btn-xs";
+        applyBtn.textContent = "곡에 적용";
+        applyBtn.addEventListener("click", async () => {
+          if (!activeSongId) return;
+          let payload;
+          if (it.syncedLyrics) {
+            payload = { lrc_text: it.syncedLyrics };
+          } else {
+            const lines = (it.plainLyrics || "").split("\n").map((t) => t.trim()).filter(Boolean);
+            const durSec = AudioEngine.getDuration() || it.duration || lines.length * 4;
+            const step = lines.length > 0 ? durSec / lines.length : 4;
+            payload = {
+              lyrics: lines.map((text, idx) => ({
+                start: Number((idx * step).toFixed(2)),
+                end: Number(((idx + 1) * step).toFixed(2)),
+                text,
+                words: [],
+              })),
+            };
+          }
+          const putRes = await fetch(`/api/songs/${activeSongId}/lyrics`, {
+            method: "PUT",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify(payload),
+          });
+          if (putRes.ok) {
+            const putData = await putRes.json();
+            LyricsView.setLyrics(putData.lyrics || [], "done");
+
+            if ((singSongTitle.textContent || "").startsWith("기존 곡 #") && it.trackName) {
+              const newTitle = it.artistName ? `${it.artistName} - ${it.trackName}` : it.trackName;
+              const patchRes = await fetch(`/api/songs/${activeSongId}`, {
+                method: "PATCH",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify({ title: newTitle }),
+              });
+              if (patchRes.ok) {
+                singSongTitle.textContent = newTitle;
+                refreshLibrary();
+              }
+            }
+            lyricsModal.classList.add("hidden");
+          }
+        });
+
         actions.appendChild(previewBtn);
         actions.appendChild(dlBtn);
-
-        if (activeSongId) {
-          const applyBtn = document.createElement("button");
-          applyBtn.className = "btn-primary btn-sm";
-          applyBtn.textContent = "곡에 적용";
-          applyBtn.addEventListener("click", async () => {
-            let payload;
-            if (it.syncedLyrics) {
-              payload = { lrc_text: it.syncedLyrics };
-            } else {
-              const lines = (it.plainLyrics || "").split("\n").map((t) => t.trim()).filter(Boolean);
-              const durSec = AudioEngine.getDuration() || it.duration || (lines.length * 4);
-              const step = lines.length > 0 ? durSec / lines.length : 4;
-              payload = {
-                lyrics: lines.map((text, idx) => ({
-                  start: Number((idx * step).toFixed(2)),
-                  end: Number(((idx + 1) * step).toFixed(2)),
-                  text,
-                  words: [],
-                })),
-              };
-            }
-            const putRes = await fetch(`/api/songs/${activeSongId}/lyrics`, {
-              method: "PUT",
-              headers: { "Content-Type": "application/json" },
-              body: JSON.stringify(payload),
-            });
-            if (putRes.ok) {
-              const putData = await putRes.json();
-              LyricsView.setLyrics(putData.lyrics || [], "done");
-
-              // Auto-rename legacy "기존 곡 #..." songs when applying DB lyrics
-              if ((singSongTitle.textContent || "").startsWith("기존 곡 #") && it.trackName) {
-                const newTitle = it.artistName ? `${it.artistName} - ${it.trackName}` : it.trackName;
-                const patchRes = await fetch(`/api/songs/${activeSongId}`, {
-                  method: "PATCH",
-                  headers: { "Content-Type": "application/json" },
-                  body: JSON.stringify({ title: newTitle }),
-                });
-                if (patchRes.ok) {
-                  singSongTitle.textContent = newTitle;
-                  refreshLibrary();
-                }
-              }
-
-              lyricsSearchModal.classList.add("hidden");
-            }
-          });
-          actions.appendChild(applyBtn);
-        }
+        actions.appendChild(applyBtn);
 
         topRow.appendChild(info);
         topRow.appendChild(actions);
@@ -722,23 +874,13 @@
     }
   }
 
-  btnOpenLyricsDb.addEventListener("click", openLyricsDbModal);
-  btnSearchLyrics.addEventListener("click", openLyricsDbModal);
-  btnCloseSearchModal.addEventListener("click", () => lyricsSearchModal.classList.add("hidden"));
   btnRunLyricsSearch.addEventListener("click", runLyricsSearch);
-  lyricsSearchInput.addEventListener("keydown", (e) => {
-    if (e.key === "Enter") runLyricsSearch();
-  });
-  lyricsArtistInput.addEventListener("keydown", (e) => {
-    if (e.key === "Enter") runLyricsSearch();
-  });
+  lyricsSearchInput.addEventListener("keydown", (e) => { if (e.key === "Enter") runLyricsSearch(); });
+  lyricsArtistInput.addEventListener("keydown", (e) => { if (e.key === "Enter") runLyricsSearch(); });
 
-  btnLoadLrc.addEventListener("click", () => singLrcInput.click());
-  singLrcInput.addEventListener("change", async () => {
-    const f = singLrcInput.files[0];
-    singLrcInput.value = "";
-    if (!f || !activeSongId) return;
-    const text = await f.text();
+  async function applyLrcFile(file) {
+    if (!file || !activeSongId) return;
+    const text = await file.text();
     const res = await fetch(`/api/songs/${activeSongId}/lyrics`, {
       method: "PUT",
       headers: { "Content-Type": "application/json" },
@@ -747,16 +889,25 @@
     if (res.ok) {
       const data = await res.json();
       LyricsView.setLyrics(data.lyrics || [], "done");
+      lyricsModal.classList.add("hidden");
     }
+  }
+
+  modalLrcDrop.addEventListener("click", () => singLrcInput.click());
+  modalLrcDrop.addEventListener("dragover", (e) => { e.preventDefault(); modalLrcDrop.classList.add("dragging"); });
+  modalLrcDrop.addEventListener("dragleave", () => modalLrcDrop.classList.remove("dragging"));
+  modalLrcDrop.addEventListener("drop", (e) => {
+    e.preventDefault();
+    modalLrcDrop.classList.remove("dragging");
+    const f = Array.from(e.dataTransfer.files || []).find((x) => /\.lrc$/i.test(x.name));
+    if (f) applyLrcFile(f);
+  });
+  singLrcInput.addEventListener("change", () => {
+    const f = singLrcInput.files[0];
+    singLrcInput.value = "";
+    if (f) applyLrcFile(f);
   });
 
-  btnEditLyrics.addEventListener("click", () => {
-    if (!activeSongId) return;
-    lyricsTextarea.value = LyricsView.toLrcText();
-    lyricsModal.classList.remove("hidden");
-  });
-
-  btnCloseLyricsModal.addEventListener("click", () => lyricsModal.classList.add("hidden"));
   btnSaveLyrics.addEventListener("click", async () => {
     if (!activeSongId) return;
     const res = await fetch(`/api/songs/${activeSongId}/lyrics`, {
@@ -801,5 +952,6 @@
   });
 
   // Init
+  renderQueue();
   refreshLibrary();
 })();

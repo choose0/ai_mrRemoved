@@ -20,6 +20,7 @@ LRC_TIME_RE = re.compile(r"\[(\d{2}):(\d{2})\.(\d{2,3})\]")
 
 app = Flask(__name__, template_folder="templates", static_folder="static")
 app.config["MAX_CONTENT_LENGTH"] = 200 * 1024 * 1024  # 200 MB
+app.config["TEMPLATES_AUTO_RELOAD"] = True
 
 _sep_executor = ThreadPoolExecutor(max_workers=1)
 _aux_executor = ThreadPoolExecutor(max_workers=2)
