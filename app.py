@@ -9,7 +9,7 @@ from pathlib import Path
 
 from flask import Flask, jsonify, render_template, request, send_file
 
-from services import downloader, lyrics_search, pitch_shifter, separator, store, transcriber
+from services import downloader, key_detector, lyrics_search, pitch_shifter, separator, store, transcriber
 
 BASE_DIR = Path(__file__).resolve().parent
 UPLOAD_TMP_DIR = BASE_DIR / "data" / "tmp_uploads"
@@ -115,17 +115,19 @@ def _run_file_pipeline(song_id: str, input_path: Path) -> None:
     try:
         store.update_song(song_id, status="separating", progress=35, stage_label="보컬과 반주(MR)를 분리하는 중...")
         sdir = store.song_dir(song_id)
-        _, _, duration = separator.separate(
+        mr_path, _, duration = separator.separate(
             input_path,
             sdir,
             progress_cb=lambda p: store.update_song(song_id, progress=p),
         )
+        orig_key = key_detector.detect_key(mr_path)
         store.update_song(
             song_id,
             status="ready",
             progress=100,
             stage_label="준비 완료",
             duration=round(duration, 2),
+            original_key=orig_key,
         )
         if input_path.exists():
             try:
@@ -156,17 +158,19 @@ def _run_youtube_pipeline(song_id: str, url: str) -> None:
             stage_label="보컬과 반주(MR)를 분리하는 중...",
         )
         sdir = store.song_dir(song_id)
-        _, _, sep_duration = separator.separate(
+        mr_path, _, sep_duration = separator.separate(
             downloaded,
             sdir,
             progress_cb=lambda p: store.update_song(song_id, progress=p),
         )
+        orig_key = key_detector.detect_key(mr_path)
         store.update_song(
             song_id,
             status="ready",
             progress=100,
             stage_label="준비 완료",
             duration=round(sep_duration or duration, 2),
+            original_key=orig_key,
         )
         _schedule_aux_analysis(song_id)
     except Exception as e:
@@ -310,9 +314,16 @@ def api_get_song(song_id: str):
     meta = store.get_song(song_id)
     if not meta:
         return jsonify({"error": "곡을 찾을 수 없습니다."}), 404
-    if meta.get("status") == "ready" and meta.get("lyrics_status") == "pending":
-        _schedule_aux_analysis(song_id)
-        meta = store.get_song(song_id)
+    if meta.get("status") == "ready":
+        if not meta.get("original_key"):
+            mr_path, _ = store.get_stem_paths(song_id)
+            if mr_path.exists():
+                orig_key = key_detector.detect_key(mr_path)
+                if orig_key:
+                    meta = store.update_song(song_id, original_key=orig_key)
+        if meta.get("lyrics_status") == "pending":
+            _schedule_aux_analysis(song_id)
+            meta = store.get_song(song_id)
     return jsonify({"song": _enrich_song(meta)})
 
 

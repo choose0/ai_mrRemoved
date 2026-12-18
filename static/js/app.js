@@ -38,6 +38,7 @@
   const btnFwd5 = el("btn-fwd5");
   const btnShuffle = el("btn-shuffle");
   const btnRepeat = el("btn-repeat");
+  const repeatOneBadge = el("repeat-one-badge");
 
   // Key
   const btnKeyDown = el("btn-key-down");
@@ -46,6 +47,7 @@
   const btnKeyQuality = el("btn-key-quality");
   const keyValueEl = el("key-value");
   const keySpinner = el("key-spinner");
+  const keySubLabel = el("key-sub-label");
 
   // Steppers & Mixer
   const btnTempoDown = el("btn-tempo-down");
@@ -84,6 +86,9 @@
   const uploadStageLabel = el("upload-stage-label");
   const uploadProgressPct = el("upload-progress-pct");
   const uploadProgressFill = el("upload-progress-fill");
+  const uploadDoneBox = el("upload-done-box");
+  const uploadDoneText = el("upload-done-text");
+  const btnPlayUploaded = el("btn-play-uploaded");
   const uploadErrorBox = el("upload-error-box");
 
   // Unified Lyrics Management Modal
@@ -123,11 +128,21 @@
   let auxPollTimer = null;
   let isSeeking = false;
   let currentSemitones = 0;
+  let activeOriginalKey = null; // { root, mode, label }
   let currentQuality = "fast";
   let currentTempo = 1.0;
   let currentSync = 0.0;
   let isShuffle = false;
   let repeatMode = "off"; // "off" | "all" | "one"
+  let lastCompletedSongId = null;
+
+  const NOTE_NAMES = ["C", "C#", "D", "Eb", "E", "F", "F#", "G", "Ab", "A", "Bb", "B"];
+
+  function getTransposedKeyLabel(origKey, semitones) {
+    if (!origKey || typeof origKey.root !== "number") return "";
+    const nextRoot = ((origKey.root + semitones) % 12 + 12) % 12;
+    return NOTE_NAMES[nextRoot] + (origKey.mode === "minor" ? "m" : "");
+  }
 
   function fmtTime(sec) {
     if (!sec || isNaN(sec)) return "0:00";
@@ -344,12 +359,15 @@
     renderSongList();
 
     currentSemitones = 0;
+    activeOriginalKey = null;
     updateKeyDisplay();
 
     const res = await fetch(`/api/songs/${songId}`);
     const { song } = await res.json();
     activeSongNum.textContent = songNumberMap.get(songId) || "001";
     singSongTitle.textContent = song.title || "곡";
+    activeOriginalKey = song.original_key || null;
+    updateKeyDisplay();
 
     await AudioEngine.loadSong(songId);
     timeDuration.textContent = fmtTime(AudioEngine.getDuration() || song.duration);
@@ -412,9 +430,23 @@
     }
   }
 
+  function showUploadDone(song) {
+    lastCompletedSongId = song.id;
+    uploadDoneText.textContent = `「${song.title || "새 곡"}」 준비 완료 — 보관함에 추가됨`;
+    uploadDoneBox.classList.remove("hidden");
+  }
+
+  btnPlayUploaded?.addEventListener("click", () => {
+    if (!lastCompletedSongId) return;
+    uploadDoneBox.classList.add("hidden");
+    switchSideTab("library");
+    openSong(lastCompletedSongId, false);
+  });
+
   function watchSongProgress(songId) {
     clearInterval(pollTimer);
     uploadErrorBox.classList.add("hidden");
+    uploadDoneBox.classList.add("hidden");
     uploadProgressBox.classList.remove("hidden");
     let consecutiveErrors = 0;
 
@@ -444,8 +476,13 @@
           clearInterval(pollTimer);
           uploadProgressBox.classList.add("hidden");
           await refreshLibrary();
-          switchSideTab("library");
-          openSong(songId, false);
+          if (activeSongId) {
+            // Do not interrupt currently playing/loaded song
+            showUploadDone(song);
+          } else {
+            switchSideTab("library");
+            openSong(songId, false);
+          }
         } else if (song.status === "error") {
           clearInterval(pollTimer);
           uploadProgressBox.classList.add("hidden");
@@ -473,6 +510,7 @@
 
   async function submitFiles(audioFile) {
     uploadErrorBox.classList.add("hidden");
+    uploadDoneBox.classList.add("hidden");
     uploadProgressBox.classList.remove("hidden");
     uploadStageLabel.textContent = "파일 업로드 중...";
     uploadProgressPct.textContent = "5%";
@@ -488,8 +526,12 @@
       await refreshLibrary();
       if (data.cached && data.song.status === "ready") {
         uploadProgressBox.classList.add("hidden");
-        switchSideTab("library");
-        openSong(data.song.id, false);
+        if (activeSongId) {
+          showUploadDone(data.song);
+        } else {
+          switchSideTab("library");
+          openSong(data.song.id, false);
+        }
       } else {
         watchSongProgress(data.song.id);
       }
@@ -504,6 +546,7 @@
     const url = ytUrlInput.value.trim();
     if (!url) return;
     uploadErrorBox.classList.add("hidden");
+    uploadDoneBox.classList.add("hidden");
     uploadProgressBox.classList.remove("hidden");
     uploadStageLabel.textContent = "유튜브 정보 확인 중...";
     uploadProgressPct.textContent = "5%";
@@ -520,8 +563,12 @@
       await refreshLibrary();
       if (data.cached && data.song.status === "ready") {
         uploadProgressBox.classList.add("hidden");
-        switchSideTab("library");
-        openSong(data.song.id, false);
+        if (activeSongId) {
+          showUploadDone(data.song);
+        } else {
+          switchSideTab("library");
+          openSong(data.song.id, false);
+        }
       } else {
         watchSongProgress(data.song.id);
       }
@@ -533,9 +580,27 @@
   }
 
   function updateKeyDisplay() {
-    const label = formatKeyLabel(currentSemitones);
-    keyValueEl.textContent = label;
-    hudKeyBadge.textContent = currentSemitones === 0 ? "원키" : `키 ${label}`;
+    const offsetLabel = formatKeyLabel(currentSemitones);
+    const origLabel = activeOriginalKey?.label || "";
+    const curKeyName = getTransposedKeyLabel(activeOriginalKey, currentSemitones);
+
+    if (currentSemitones === 0) {
+      keyValueEl.textContent = origLabel ? `원키 (${origLabel})` : "원키";
+      hudKeyBadge.textContent = origLabel ? `원키 (${origLabel})` : "원키";
+      keySubLabel.classList.add("hidden");
+      btnKeyReset.disabled = true;
+    } else {
+      keyValueEl.textContent = curKeyName ? `${offsetLabel} (${curKeyName})` : offsetLabel;
+      hudKeyBadge.textContent = curKeyName ? `${offsetLabel} (${curKeyName})` : `키 ${offsetLabel}`;
+      if (origLabel && curKeyName) {
+        keySubLabel.textContent = `원키 ${origLabel} → ${curKeyName} (${offsetLabel} 반음)`;
+        keySubLabel.classList.remove("hidden");
+      } else {
+        keySubLabel.textContent = `원키 기준 ${offsetLabel} 반음`;
+        keySubLabel.classList.remove("hidden");
+      }
+      btnKeyReset.disabled = false;
+    }
     hudKeyBadge.classList.toggle("shifted", currentSemitones !== 0);
   }
 
@@ -656,14 +721,16 @@
   btnShuffle.addEventListener("click", () => {
     isShuffle = !isShuffle;
     btnShuffle.classList.toggle("active", isShuffle);
+    btnShuffle.title = isShuffle ? "셔플 켜짐" : "셔플 꺼짐";
   });
 
   btnRepeat.addEventListener("click", () => {
     const order = ["off", "all", "one"];
     const labels = { off: "반복 꺼짐", all: "전체 반복", one: "한 곡 반복" };
     repeatMode = order[(order.indexOf(repeatMode) + 1) % order.length];
-    btnRepeat.textContent = labels[repeatMode];
+    btnRepeat.title = labels[repeatMode];
     btnRepeat.classList.toggle("active", repeatMode !== "off");
+    repeatOneBadge.classList.toggle("hidden", repeatMode !== "one");
   });
 
   seekbar.addEventListener("mousedown", () => { isSeeking = true; });
@@ -681,7 +748,7 @@
   btnKeyReset.addEventListener("click", () => changeKey(0));
   btnKeyQuality.addEventListener("click", () => {
     currentQuality = currentQuality === "fast" ? "hq" : "fast";
-    btnKeyQuality.textContent = currentQuality === "hq" ? "고음질" : "빠름";
+    btnKeyQuality.textContent = currentQuality === "hq" ? "고음질 변환" : "빠른 변환";
     btnKeyQuality.classList.toggle("hq", currentQuality === "hq");
     if (currentSemitones !== 0 && activeSongId) {
       AudioEngine.setKey(currentSemitones, currentQuality);
