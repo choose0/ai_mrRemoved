@@ -1,0 +1,251 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>MR STUDIO — AI 노래방</title>
+  <link rel="stylesheet" href="/static/css/style.css" />
+</head>
+<body>
+  <div class="app-shell">
+    <!-- Left Sidebar: Library & Add Song -->
+    <aside class="sidebar">
+      <div class="brand-bar">
+        <div class="brand-mark">
+          <span class="brand-dot"></span>
+          <span class="brand-name">MR STUDIO</span>
+        </div>
+        <button id="btn-new-song" class="btn-icon-text" title="새 곡 추가">
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M12 5v14M5 12h14"/></svg>
+          <span>새 곡</span>
+        </button>
+      </div>
+
+      <div class="sidebar-section-label">보관함 <span id="library-count" class="count-pill">0</span></div>
+      <ul id="song-list" class="song-list"></ul>
+    </aside>
+
+    <!-- Main Stage -->
+    <main class="main-stage">
+      <!-- Landing / Add Song View -->
+      <section id="view-upload" class="view-upload">
+        <div class="upload-container">
+          <div class="upload-header">
+            <h1>음원 분리 &amp; 노래방</h1>
+            <p>음원 파일이나 유튜브 링크를 넣으면 반주(MR)만 남기고 키·템포를 조절해 부를 수 있습니다.</p>
+          </div>
+
+          <div class="mode-tabs">
+            <button class="mode-tab active" data-tab="file">로컬 파일</button>
+            <button class="mode-tab" data-tab="youtube">유튜브 링크</button>
+          </div>
+
+          <div id="panel-file" class="input-panel">
+            <div id="drop-zone" class="drop-zone">
+              <svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6">
+                <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/>
+                <polyline points="17 8 12 3 7 8"/>
+                <line x1="12" y1="3" x2="12" y2="15"/>
+              </svg>
+              <p class="dz-title">오디오 파일을 끌어다 놓거나 클릭하세요</p>
+              <p class="dz-sub">MP3 · WAV · FLAC · OGG · M4A (LRC 가사 파일 동시 드래그 가능)</p>
+              <input id="audio-input" type="file" accept=".mp3,.wav,.flac,.ogg,.m4a,.webm,.aac" hidden />
+            </div>
+
+            <div class="lrc-picker-row">
+              <span class="lrc-picker-label">LRC 가사 파일 (선택)</span>
+              <input id="upload-lrc-input" type="file" accept=".lrc" hidden />
+              <button id="btn-pick-upload-lrc" class="btn-secondary btn-sm">파일 선택</button>
+              <span id="upload-lrc-name" class="lrc-file-name">선택 안 됨</span>
+              <button id="btn-clear-upload-lrc" class="btn-ghost btn-xs hidden">지우기</button>
+            </div>
+          </div>
+
+          <div id="panel-youtube" class="input-panel hidden">
+            <div class="yt-form">
+              <input id="yt-url-input" type="url" class="text-input" placeholder="https://www.youtube.com/watch?v=..." />
+              <button id="btn-yt-submit" class="btn-primary">MR 만들기</button>
+            </div>
+            <p class="yt-hint">이미 처리한 적이 있는 영상은 보관함에서 즉시 열립니다.</p>
+          </div>
+
+          <!-- Active Processing Status -->
+          <div id="upload-progress-box" class="progress-box hidden">
+            <div class="progress-top">
+              <span id="upload-stage-label">처리 중...</span>
+              <span id="upload-progress-pct" class="mono">0%</span>
+            </div>
+            <div class="progress-track">
+              <div id="upload-progress-fill" class="progress-fill" style="width: 0%"></div>
+            </div>
+          </div>
+
+          <div id="upload-error-box" class="error-banner hidden"></div>
+        </div>
+      </section>
+
+      <!-- Active Singing Stage -->
+      <section id="view-sing" class="view-sing hidden">
+        <!-- Top Toolbar -->
+        <header class="sing-topbar">
+          <div class="song-meta-group">
+            <h2 id="sing-song-title" class="song-title">-</h2>
+            <span id="topbar-key-badge" class="key-badge mono">원키</span>
+            <span id="aux-status-pill" class="aux-pill hidden">가사·음정 분석 중</span>
+          </div>
+
+          <div class="topbar-actions">
+            <input id="sing-lrc-input" type="file" accept=".lrc" hidden />
+            <button id="btn-search-lyrics" class="btn-secondary btn-sm">가사 검색</button>
+            <button id="btn-load-lrc" class="btn-secondary btn-sm">LRC 불러오기</button>
+            <button id="btn-edit-lyrics" class="btn-secondary btn-sm">가사 편집</button>
+            <button id="btn-toggle-pitch" class="btn-secondary btn-sm">음정 그래프</button>
+            <button id="btn-toggle-mic" class="btn-secondary btn-sm">마이크 꺼짐</button>
+            <div id="score-pill" class="score-pill hidden">
+              <span class="score-label">정확도</span>
+              <span id="score-value" class="mono">0%</span>
+            </div>
+          </div>
+        </header>
+
+        <!-- Toggleable Pitch Roll Canvas -->
+        <div id="pitch-panel" class="pitch-panel hidden">
+          <canvas id="pitch-canvas" width="960" height="110"></canvas>
+          <div class="pitch-legend">
+            <span class="legend-item"><i class="dot-target"></i>원곡 음정 (키 반영)</span>
+            <span class="legend-item"><i class="dot-user"></i>내 음정 <strong id="user-note-label" class="mono">--</strong></span>
+          </div>
+        </div>
+
+        <!-- Lyrics Stage -->
+        <div id="lyrics-stage" class="lyrics-stage">
+          <div id="lyrics-container" class="lyrics-container">
+            <p class="lyrics-placeholder">가사를 불러오는 중입니다...</p>
+          </div>
+        </div>
+
+        <!-- Bottom Studio Deck -->
+        <footer class="studio-deck">
+          <div class="seek-row">
+            <span id="time-current" class="timecode mono">0:00</span>
+            <input id="seekbar" type="range" class="seekbar" min="0" max="100" step="0.1" value="0" />
+            <span id="time-duration" class="timecode mono">0:00</span>
+          </div>
+
+          <div class="deck-grid">
+            <!-- Transport -->
+            <div class="deck-module">
+              <div class="module-label">재생 제어</div>
+              <div class="transport-controls">
+                <button id="btn-play" class="btn-play" title="재생/일시정지 (Space)">
+                  <svg id="icon-play" width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><polygon points="6 4 20 12 6 20 6 4"/></svg>
+                  <svg id="icon-pause" class="hidden" width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><rect x="6" y="4" width="4" height="16"/><rect x="14" y="4" width="4" height="16"/></svg>
+                  <span id="play-label">재생</span>
+                </button>
+                <button id="btn-restart" class="btn-secondary btn-sm" title="처음부터 (R)">처음</button>
+                <button id="btn-back5" class="btn-secondary btn-sm" title="5초 뒤로 (←)">-5s</button>
+                <button id="btn-fwd5" class="btn-secondary btn-sm" title="5초 앞으로 (→)">+5s</button>
+              </div>
+            </div>
+
+            <!-- Key Shift (Primary) -->
+            <div class="deck-module key-module">
+              <div class="module-label">
+                <span>키 조절</span>
+                <button id="btn-key-quality" class="quality-toggle" title="빠름(즉시) / 고음질(포먼트 보존)">빠름</button>
+              </div>
+              <div class="key-controls">
+                <button id="btn-key-down" class="btn-step" title="반음 내리기 (↓)">♭</button>
+                <div class="key-readout">
+                  <span id="key-value" class="mono">원키</span>
+                  <span id="key-spinner" class="spinner hidden"></span>
+                </div>
+                <button id="btn-key-up" class="btn-step" title="반음 올리기 (↑)">♯</button>
+                <button id="btn-key-reset" class="btn-ghost btn-xs" title="원키로">0</button>
+              </div>
+            </div>
+
+            <!-- Tempo & Sync -->
+            <div class="deck-module">
+              <div class="module-label">템포 / 싱크</div>
+              <div class="slider-row">
+                <label>템포</label>
+                <input id="slider-tempo" type="range" min="0.7" max="1.3" step="0.05" value="1.0" />
+                <span id="val-tempo" class="slider-val mono">100%</span>
+              </div>
+              <div class="slider-row">
+                <label>싱크</label>
+                <input id="slider-sync" type="range" min="-2.0" max="2.0" step="0.1" value="0.0" />
+                <span id="val-sync" class="slider-val mono">0.0s</span>
+              </div>
+            </div>
+
+            <!-- Mixer -->
+            <div class="deck-module">
+              <div class="module-label">볼륨 믹서</div>
+              <div class="slider-row">
+                <label>MR</label>
+                <input id="slider-mr-vol" type="range" min="0" max="1" step="0.02" value="1.0" />
+                <span id="val-mr-vol" class="slider-val mono">100%</span>
+              </div>
+              <div class="slider-row">
+                <label>원곡</label>
+                <input id="slider-voc-vol" type="range" min="0" max="1" step="0.02" value="0" />
+                <span id="val-voc-vol" class="slider-val mono">0%</span>
+              </div>
+              <div id="mic-mixer-rows" class="hidden">
+                <div class="slider-row">
+                  <label>모니터</label>
+                  <input id="slider-mic-vol" type="range" min="0" max="1" step="0.02" value="0" />
+                  <span id="val-mic-vol" class="slider-val mono">0%</span>
+                </div>
+                <div class="slider-row">
+                  <label>에코</label>
+                  <input id="slider-echo" type="range" min="0" max="0.6" step="0.05" value="0.15" />
+                  <span id="val-echo" class="slider-val mono">15%</span>
+                </div>
+              </div>
+            </div>
+          </div>
+        </footer>
+      </section>
+    </main>
+  </div>
+
+  <!-- Lyrics Search Modal -->
+  <div id="lyrics-search-modal" class="modal-backdrop hidden">
+    <div class="modal-card">
+      <div class="modal-header">
+        <h3>가사 검색 (싱크 가사 자동 매칭)</h3>
+        <button id="btn-close-search-modal" class="btn-ghost btn-sm">닫기</button>
+      </div>
+      <div class="search-bar-row">
+        <input id="lyrics-search-input" type="text" class="text-input" placeholder="가수명 곡제목 입력 (예: 아이유 밤편지)" />
+        <button id="btn-run-lyrics-search" class="btn-primary">검색</button>
+      </div>
+      <div id="lyrics-search-status" class="modal-help"></div>
+      <ul id="lyrics-search-results" class="search-results-list"></ul>
+    </div>
+  </div>
+
+  <!-- Lyrics Editor Modal -->
+  <div id="lyrics-modal" class="modal-backdrop hidden">
+    <div class="modal-card">
+      <div class="modal-header">
+        <h3>가사 편집</h3>
+        <button id="btn-close-lyrics-modal" class="btn-ghost btn-sm">닫기</button>
+      </div>
+      <p class="modal-help">한 줄씩 <code>[mm:ss.xx] 가사 내용</code> 형식으로 입력하거나 수정할 수 있습니다.</p>
+      <textarea id="lyrics-editor-textarea" class="lyrics-textarea" spellcheck="false"></textarea>
+      <div class="modal-footer">
+        <button id="btn-save-lyrics" class="btn-primary">저장</button>
+      </div>
+    </div>
+  </div>
+
+  <script src="/static/js/audioEngine.js"></script>
+  <script src="/static/js/lyricsView.js"></script>
+  <script src="/static/js/pitchCanvas.js"></script>
+  <script src="/static/js/app.js"></script>
+</body>
+</html>

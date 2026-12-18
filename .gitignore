@@ -1,0 +1,18 @@
+# Local song storage & caches
+data/
+
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+env/
+
+# Logs & local tool dirs
+*.log
+*.err
+.claude/
+
+# OS
+.DS_Store
+Thumbs.db
