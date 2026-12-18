@@ -33,9 +33,11 @@ def start_server() -> None:
             python_exe = py
 
     flags = getattr(subprocess, "CREATE_NO_WINDOW", 0)
+    env = {**os.environ, "AUTO_SHUTDOWN": "1"}
     subprocess.Popen(
         [str(python_exe), str(BASE_DIR / "app.py")],
         cwd=str(BASE_DIR),
+        env=env,
         stdout=subprocess.DEVNULL,
         stderr=subprocess.DEVNULL,
         creationflags=flags,

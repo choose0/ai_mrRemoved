@@ -1088,6 +1088,12 @@
   });
 
   // Init
+  const sendHeartbeat = () => {
+    fetch("/api/heartbeat", { method: "POST" }).catch(() => {});
+  };
+  sendHeartbeat();
+  setInterval(sendHeartbeat, 5000);
+
   let lyricScale = parseFloat(localStorage.getItem("mr_lyric_scale") || "1.0");
   const applyLyricScale = (next) => {
     lyricScale = Math.max(0.7, Math.min(1.6, Math.round(next * 10) / 10));

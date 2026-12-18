@@ -4,6 +4,7 @@ import hashlib
 import os
 import re
 import threading
+import time
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
@@ -27,6 +28,11 @@ _sep_executor = ThreadPoolExecutor(max_workers=1)
 _aux_executor = ThreadPoolExecutor(max_workers=2)
 _active_aux: set[str] = set()
 _active_aux_lock = threading.Lock()
+
+_hb_lock = threading.Lock()
+_server_start_ts = time.monotonic()
+_last_heartbeat = _server_start_ts
+_ever_connected = False
 
 
 def parse_lrc_text(text: str) -> list[dict]:
@@ -196,6 +202,15 @@ def _enrich_song(meta: dict) -> dict:
 
 @app.route("/api/health", methods=["GET"])
 def api_health():
+    return jsonify({"ok": True})
+
+
+@app.route("/api/heartbeat", methods=["POST"])
+def api_heartbeat():
+    global _last_heartbeat, _ever_connected
+    with _hb_lock:
+        _last_heartbeat = time.monotonic()
+        _ever_connected = True
     return jsonify({"ok": True})
 
 
@@ -496,8 +511,31 @@ def api_retranscribe_lyrics(song_id: str):
 
 
 
+def _start_auto_shutdown_watchdog() -> None:
+    """Exit the background server once the desktop app window closes and stops pinging."""
+    def _watch():
+        while True:
+            time.sleep(3.0)
+            now = time.monotonic()
+            with _hb_lock:
+                connected = _ever_connected
+                idle_sec = now - _last_heartbeat
+                boot_sec = now - _server_start_ts
+
+            if connected and idle_sec > 18.0:
+                busy = any(s.get("status") in ("downloading", "separating") for s in store.list_songs())
+                if not busy:
+                    os._exit(0)
+            elif not connected and boot_sec > 60.0:
+                os._exit(0)
+
+    threading.Thread(target=_watch, daemon=True).start()
+
+
 if __name__ == "__main__":
     os.environ.setdefault("KMP_DUPLICATE_LIB_OK", "TRUE")
+    if os.environ.get("AUTO_SHUTDOWN") == "1":
+        _start_auto_shutdown_watchdog()
     host = os.environ.get("HOST", "127.0.0.1")
     port = int(os.environ.get("PORT", "5000"))
     app.run(host=host, port=port, debug=False, threaded=True)
