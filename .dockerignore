@@ -1,0 +1,10 @@
+.git/
+data/
+__pycache__/
+*.py[cod]
+.claude/
+*.log
+*.err
+.venv/
+venv/
+env/

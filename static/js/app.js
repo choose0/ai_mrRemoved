@@ -7,7 +7,9 @@
 (function () {
   const el = (id) => document.getElementById(id);
 
-  // Topbar
+  // Topbar & Mobile Nav
+  const appShell = el("app-shell");
+  const mobileNavBtns = document.querySelectorAll(".mobile-nav-btn");
   const activeSongNum = el("active-song-num");
   const singSongTitle = el("sing-song-title");
   const btnRenameSong = el("btn-rename-song");
@@ -159,6 +161,19 @@
   function padNum(n) {
     return String(n).padStart(3, "0");
   }
+
+  function setMobileView(view) {
+    if (!appShell) return;
+    appShell.dataset.mobileView = view;
+    mobileNavBtns.forEach((b) => b.classList.toggle("active", b.dataset.mobileView === view));
+    if (view === "library" || view === "add") {
+      switchSideTab(view);
+    }
+  }
+
+  mobileNavBtns.forEach((btn) => {
+    btn.addEventListener("click", () => setMobileView(btn.dataset.mobileView));
+  });
 
   function switchSideTab(tabName) {
     sideTabs.forEach((t) => t.classList.toggle("active", t.dataset.sideTab === tabName));
@@ -334,6 +349,7 @@
       li.addEventListener("click", () => {
         if (song.status === "ready") {
           openSong(song.id, false);
+          if (window.innerWidth <= 860) setMobileView("stage");
         } else if (song.status === "error") {
           switchSideTab("add");
           clearInterval(pollTimer);

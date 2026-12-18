@@ -1175,11 +1175,130 @@ kbd {
 .btn-ghost { color: var(--text-secondary); padding: 0.3rem 0.6rem; border-radius: 4px; font-size: 0.9rem; }
 .btn-ghost:hover { color: var(--text-primary); background: var(--bg-surface); }
 
+.mobile-nav {
+  display: none;
+}
+
 @media (max-width: 1120px) {
   .console-deck { grid-template-columns: 1fr 1fr; }
 }
 
 @media (max-width: 860px) {
-  .workspace { flex-direction: column; overflow-y: auto; }
-  .side-panel { width: 100%; height: 22rem; border-left: none; border-top: 1px solid var(--border); }
+  html {
+    font-size: 14px;
+  }
+
+  .topbar {
+    height: 48px;
+    padding: 0 12px;
+  }
+
+  .brand-name {
+    font-size: 1rem;
+  }
+
+  .active-song-title {
+    font-size: 1rem;
+  }
+
+  .workspace {
+    flex: 1;
+    min-height: 0;
+    flex-direction: column;
+    overflow: hidden;
+  }
+
+  .app-shell[data-mobile-view="stage"] .side-panel {
+    display: none;
+  }
+
+  .app-shell[data-mobile-view="stage"] .stage-column {
+    flex: 1;
+    min-height: 0;
+    overflow-y: auto;
+    padding: 8px;
+    gap: 8px;
+  }
+
+  .app-shell[data-mobile-view="library"] .stage-column,
+  .app-shell[data-mobile-view="add"] .stage-column {
+    display: none;
+  }
+
+  .app-shell[data-mobile-view="library"] .side-panel,
+  .app-shell[data-mobile-view="add"] .side-panel {
+    width: 100%;
+    flex: 1;
+    height: auto;
+    border-left: none;
+    border-top: none;
+  }
+
+  .side-tabs {
+    display: none;
+  }
+
+  .karaoke-monitor {
+    min-height: 220px;
+  }
+
+  .monitor-hud {
+    flex-wrap: wrap;
+    gap: 6px;
+    padding: 6px 10px;
+  }
+
+  .lyrics-stage {
+    padding: 16px 14px;
+  }
+
+  .stage-line-current {
+    font-size: calc(clamp(26px, 6.8vw, 40px) * var(--lyric-scale));
+    min-height: 36px;
+  }
+
+  .stage-line-next {
+    font-size: calc(clamp(16px, 4.2vw, 24px) * var(--lyric-scale));
+    min-height: 24px;
+  }
+
+  .console-deck {
+    grid-template-columns: 1fr;
+    gap: 8px;
+  }
+
+  .mobile-nav {
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    height: 54px;
+    flex-shrink: 0;
+    background: var(--bg-panel);
+    border-top: 1px solid var(--border);
+  }
+
+  .mobile-nav-btn {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 3px;
+    font-size: 11px;
+    font-weight: 600;
+    color: var(--text-secondary);
+  }
+
+  .mobile-nav-btn.active {
+    color: #93c5fd;
+  }
+}
+
+@media (max-width: 520px) {
+  .brand-mark {
+    display: none;
+  }
+
+  .now-playing-bar {
+    padding-left: 0;
+    border-left: none;
+  }
 }

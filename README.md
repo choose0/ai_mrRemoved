@@ -1,3 +1,12 @@
+---
+title: MR STUDIO
+emoji: 🎵
+colorFrom: blue
+colorTo: gray
+sdk: docker
+app_port: 7860
+---
+
 # MR STUDIO — AI 음원 분리 기반 Flask 웹 노래방
 
 로컬 음원 파일 또는 유튜브 링크를 입력하면 AI(Demucs v4)로 반주(MR)와 보컬을 분리하고, 실시간 키·템포 조절과 싱크 가사를 제공하는 단일 Flask 웹 노래방 애플리케이션입니다.
@@ -35,3 +44,13 @@
    python app.py
    ```
    또는 Windows에서 `start.bat` 실행 후 브라우저에서 `http://127.0.0.1:5000` 접속
+
+## Docker / 클라우드 배포 (Hugging Face Spaces 등)
+
+- 프로젝트 루트에 `Dockerfile`이 포함되어 있어 Docker 기반 호스팅(예: Hugging Face Spaces 무료 16GB RAM)에 그대로 배포할 수 있습니다.
+- 컨테이너 실행 시 기본 포트는 `7860`(`PORT` 환경변수로 자동 조정)이며, Gunicorn 1워커 + 8스레드로 동작합니다.
+- 로컬 Docker 빌드/실행 예시:
+  ```bash
+  docker build -t mr-studio .
+  docker run -p 7860:7860 mr-studio
+  ```
