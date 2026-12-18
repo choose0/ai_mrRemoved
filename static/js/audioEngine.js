@@ -18,7 +18,7 @@ window.AudioEngine = (function () {
   let semitones = 0;
   let quality = "fast";
   let tempo = 1.0;
-  let mrVol = 1.0;
+  let mrVol = 0.1;
   let vocVol = 0.0;
 
   let isPlayingState = false;

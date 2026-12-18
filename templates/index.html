@@ -9,7 +9,7 @@
   <link rel="manifest" href="/static/manifest.json" />
   <link rel="icon" type="image/svg+xml" href="/static/icon.svg" />
   <link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/variable/pretendardvariable-dynamic-subset.min.css" />
-  <link rel="stylesheet" href="/static/css/style.css?v=14" />
+  <link rel="stylesheet" href="/static/css/style.css?v=15" />
 </head>
 <body>
   <div id="app-shell" class="app-shell" data-mobile-view="stage">
@@ -52,7 +52,7 @@
               <button id="btn-font-down" class="btn-console btn-xs" title="가사 작게">A-</button>
               <button id="btn-font-up" class="btn-console btn-xs" title="가사 크게">A+</button>
               <span id="hud-key-badge" class="hud-badge mono">원키</span>
-              <span id="hud-tempo-badge" class="hud-badge mono">100%</span>
+              <span id="hud-tempo-badge" class="hud-badge mono">템포 100%</span>
             </div>
           </div>
 
@@ -176,8 +176,8 @@
             <div class="module-head">볼륨 믹서</div>
             <div class="slider-row">
               <label>MR</label>
-              <input id="slider-mr-vol" type="range" min="0" max="1" step="0.02" value="1.0" />
-              <span id="val-mr-vol" class="slider-val mono">100%</span>
+              <input id="slider-mr-vol" type="range" min="0" max="1" step="0.02" value="0.1" />
+              <span id="val-mr-vol" class="slider-val mono">10%</span>
             </div>
             <div class="slider-row">
               <label>원곡</label>
@@ -340,8 +340,8 @@
     </div>
   </div>
 
-  <script src="/static/js/audioEngine.js?v=14"></script>
-  <script src="/static/js/lyricsView.js?v=14"></script>
-  <script src="/static/js/app.js?v=14"></script>
+  <script src="/static/js/audioEngine.js?v=15"></script>
+  <script src="/static/js/lyricsView.js?v=15"></script>
+  <script src="/static/js/app.js?v=15"></script>
 </body>
 </html>

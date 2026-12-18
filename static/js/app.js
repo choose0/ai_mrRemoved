@@ -633,7 +633,7 @@
     currentTempo = Math.max(0.7, Math.min(1.3, Math.round(next * 100) / 100));
     const pct = `${Math.round(currentTempo * 100)}%`;
     valTempo.textContent = pct;
-    hudTempoBadge.textContent = pct;
+    hudTempoBadge.textContent = `템포 ${pct}`;
     AudioEngine.setTempo(currentTempo);
   }
 

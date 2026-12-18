@@ -13,6 +13,8 @@ env/
 *.err
 .claude/
 
-# OS
+# OS & Secrets
 .DS_Store
 Thumbs.db
+*.lnk
+*token*.txt
