@@ -45,7 +45,9 @@
   // Key
   const btnKeyDown = el("btn-key-down");
   const btnKeyUp = el("btn-key-up");
+  const btnKeyMale = el("btn-key-male");
   const btnKeyReset = el("btn-key-reset");
+  const btnKeyFemale = el("btn-key-female");
   const btnKeyQuality = el("btn-key-quality");
   const keyValueEl = el("key-value");
   const keySpinner = el("key-spinner");
@@ -604,7 +606,6 @@
       keyValueEl.textContent = origLabel ? `원키 (${origLabel})` : "원키";
       hudKeyBadge.textContent = origLabel ? `원키 (${origLabel})` : "원키";
       keySubLabel.classList.add("hidden");
-      btnKeyReset.disabled = true;
     } else {
       keyValueEl.textContent = curKeyName ? `${offsetLabel} (${curKeyName})` : offsetLabel;
       hudKeyBadge.textContent = curKeyName ? `${offsetLabel} (${curKeyName})` : `키 ${offsetLabel}`;
@@ -615,8 +616,10 @@
         keySubLabel.textContent = `원키 기준 ${offsetLabel} 반음`;
         keySubLabel.classList.remove("hidden");
       }
-      btnKeyReset.disabled = false;
     }
+    btnKeyMale?.classList.toggle("active", currentSemitones === -4);
+    btnKeyReset?.classList.toggle("active", currentSemitones === 0);
+    btnKeyFemale?.classList.toggle("active", currentSemitones === 4);
     hudKeyBadge.classList.toggle("shifted", currentSemitones !== 0);
   }
 
@@ -761,7 +764,9 @@
 
   btnKeyDown.addEventListener("click", () => changeKey(currentSemitones - 1));
   btnKeyUp.addEventListener("click", () => changeKey(currentSemitones + 1));
+  btnKeyMale?.addEventListener("click", () => changeKey(-4));
   btnKeyReset.addEventListener("click", () => changeKey(0));
+  btnKeyFemale?.addEventListener("click", () => changeKey(4));
   btnKeyQuality.addEventListener("click", () => {
     currentQuality = currentQuality === "fast" ? "hq" : "fast";
     btnKeyQuality.textContent = currentQuality === "hq" ? "고음질 변환" : "빠른 변환";

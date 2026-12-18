@@ -552,6 +552,12 @@ kbd {
   text-align: center;
 }
 
+.key-presets {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 0.35rem;
+}
+
 .btn-console:disabled {
   opacity: 0.4;
   cursor: not-allowed;
