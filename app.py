@@ -61,6 +61,8 @@ def _run_lyrics_job(
             lrc_text = lyrics_search.auto_find_synced_lrc(
                 meta.get("title", ""),
                 float(meta.get("duration") or 0.0),
+                artist=meta.get("artist", ""),
+                track_name=meta.get("track_name", ""),
             )
             if lrc_text:
                 parsed = parse_lrc_text(lrc_text)
@@ -223,21 +225,38 @@ def api_upload_song():
             store.update_song(existing["id"], lyrics_status="done")
         return jsonify({"song": store.get_song(existing["id"]), "cached": True})
 
-    title = Path(audio.filename).stem
     meta = store.create_song(
-        title=title,
+        title=Path(audio.filename).stem,
         source_type="file",
         source_key=source_key,
         status="separating",
         stage_label="대기 중...",
     )
     song_id = meta["id"]
+
+    tmp_path = UPLOAD_TMP_DIR / f"{song_id}{ext}"
+    tmp_path.write_bytes(raw_bytes)
+
+    tags = lyrics_search.probe_audio_tags(tmp_path)
+    if tags["artist"] and tags["title"]:
+        display_title = f"{tags['artist']} - {tags['title']}"
+    elif tags["title"]:
+        display_title = tags["title"]
+    else:
+        display_title = Path(audio.filename).stem
+
+    store.update_song(
+        song_id,
+        title=display_title,
+        artist=tags["artist"],
+        track_name=tags["title"],
+        duration=round(tags["duration"], 2) if tags["duration"] > 0 else 0.0,
+    )
+
     if lrc_entries is not None:
         store.save_lyrics(song_id, lrc_entries)
         store.update_song(song_id, lyrics_status="done")
 
-    tmp_path = UPLOAD_TMP_DIR / f"{song_id}{ext}"
-    tmp_path.write_bytes(raw_bytes)
     _sep_executor.submit(_run_file_pipeline, song_id, tmp_path)
 
     return jsonify({"song": store.get_song(song_id), "cached": False})
@@ -284,6 +303,19 @@ def api_get_song(song_id: str):
         _schedule_aux_analysis(song_id)
         meta = store.get_song(song_id)
     return jsonify({"song": meta})
+
+
+@app.route("/api/songs/<song_id>", methods=["PATCH"])
+def api_update_song(song_id: str):
+    meta = store.get_song(song_id)
+    if not meta:
+        return jsonify({"error": "곡을 찾을 수 없습니다."}), 404
+    data = request.get_json(silent=True) or {}
+    title = (data.get("title") or "").strip()
+    if not title:
+        return jsonify({"error": "유효한 제목이 필요합니다."}), 400
+    updated = store.update_song(song_id, title=title)
+    return jsonify({"song": updated})
 
 
 @app.route("/api/songs/<song_id>", methods=["DELETE"])
@@ -376,10 +408,12 @@ def api_update_lyrics(song_id: str):
 @app.route("/api/lyrics/search", methods=["GET"])
 def api_search_lyrics():
     q = (request.args.get("q") or "").strip()
-    if not q:
+    artist = (request.args.get("artist") or "").strip()
+    track = (request.args.get("track") or "").strip()
+    if not (q or artist or track):
         return jsonify({"results": []})
     try:
-        results = lyrics_search.search_lrclib(q)
+        results = lyrics_search.search_lrclib(query=q, artist=artist, track=track)
         return jsonify({"results": results})
     except Exception as e:
         return jsonify({"error": f"가사 검색 실패: {e}"}), 502

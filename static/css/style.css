@@ -80,6 +80,12 @@ button {
   gap: 8px;
 }
 
+.brand-actions {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
 .brand-dot {
   width: 8px;
   height: 8px;
@@ -872,9 +878,17 @@ button {
   justify-content: flex-end;
 }
 
+.modal-card-wide {
+  max-width: 720px;
+}
+
 .search-bar-row {
   display: flex;
   gap: 8px;
+}
+
+.search-bar-row .input-artist {
+  max-width: 190px;
 }
 
 .search-bar-row .btn-primary {
@@ -883,7 +897,7 @@ button {
 
 .search-results-list {
   list-style: none;
-  max-height: 320px;
+  max-height: 380px;
   overflow-y: auto;
   display: flex;
   flex-direction: column;
@@ -892,13 +906,40 @@ button {
 
 .search-result-item {
   display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 12px;
+  flex-direction: column;
+  gap: 8px;
   padding: 10px 12px;
   background: var(--bg-canvas);
   border: 1px solid var(--border);
   border-radius: 6px;
+}
+
+.search-result-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.search-result-actions {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-shrink: 0;
+}
+
+.lyrics-preview-box {
+  background: var(--bg-panel);
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  padding: 10px 12px;
+  max-height: 180px;
+  overflow-y: auto;
+  font-family: var(--font-mono);
+  font-size: 12px;
+  line-height: 1.55;
+  color: var(--text-secondary);
+  white-space: pre-wrap;
 }
 
 .search-result-info {

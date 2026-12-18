@@ -15,10 +15,13 @@
           <span class="brand-dot"></span>
           <span class="brand-name">MR STUDIO</span>
         </div>
-        <button id="btn-new-song" class="btn-icon-text" title="새 곡 추가">
-          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M12 5v14M5 12h14"/></svg>
-          <span>새 곡</span>
-        </button>
+        <div class="brand-actions">
+          <button id="btn-open-lyrics-db" class="btn-icon-text" title="온라인 가사 DB 검색/다운로드">가사 DB</button>
+          <button id="btn-new-song" class="btn-icon-text" title="새 곡 추가">
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M12 5v14M5 12h14"/></svg>
+            <span>새 곡</span>
+          </button>
+        </div>
       </div>
 
       <div class="sidebar-section-label">보관함 <span id="library-count" class="count-pill">0</span></div>
@@ -214,13 +217,14 @@
 
   <!-- Lyrics Search Modal -->
   <div id="lyrics-search-modal" class="modal-backdrop hidden">
-    <div class="modal-card">
+    <div class="modal-card modal-card-wide">
       <div class="modal-header">
-        <h3>가사 검색 (싱크 가사 자동 매칭)</h3>
+        <h3>가사 데이터베이스 검색 (LRCLIB)</h3>
         <button id="btn-close-search-modal" class="btn-ghost btn-sm">닫기</button>
       </div>
       <div class="search-bar-row">
-        <input id="lyrics-search-input" type="text" class="text-input" placeholder="가수명 곡제목 입력 (예: 아이유 밤편지)" />
+        <input id="lyrics-search-input" type="text" class="text-input" placeholder="곡 제목 또는 검색어 (예: 밤편지)" />
+        <input id="lyrics-artist-input" type="text" class="text-input input-artist" placeholder="가수명 (선택, 예: 아이유)" />
         <button id="btn-run-lyrics-search" class="btn-primary">검색</button>
       </div>
       <div id="lyrics-search-status" class="modal-help"></div>

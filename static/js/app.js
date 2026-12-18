@@ -13,6 +13,7 @@
   const songListEl = el("song-list");
   const libraryCountEl = el("library-count");
   const btnNewSong = el("btn-new-song");
+  const btnOpenLyricsDb = el("btn-open-lyrics-db");
 
   // Upload controls
   const modeTabs = document.querySelectorAll(".mode-tab");
@@ -88,6 +89,7 @@
   const lyricsSearchModal = el("lyrics-search-modal");
   const btnCloseSearchModal = el("btn-close-search-modal");
   const lyricsSearchInput = el("lyrics-search-input");
+  const lyricsArtistInput = el("lyrics-artist-input");
   const btnRunLyricsSearch = el("btn-run-lyrics-search");
   const lyricsSearchStatus = el("lyrics-search-status");
   const lyricsSearchResults = el("lyrics-search-results");
@@ -549,24 +551,67 @@
   });
 
   // LRC, Lyrics Search & Lyrics Editor
+  function openLyricsDbModal() {
+    if (activeSongId) {
+      const t = singSongTitle.textContent || "";
+      lyricsSearchInput.value = t.startsWith("기존 곡 #") ? "" : t;
+    } else {
+      lyricsSearchInput.value = "";
+    }
+    lyricsArtistInput.value = "";
+    lyricsSearchStatus.textContent = "LRCLIB 무료 온라인 가사 DB에서 싱크(.lrc) 및 일반 가사를 검색합니다.";
+    lyricsSearchResults.innerHTML = "";
+    lyricsSearchModal.classList.remove("hidden");
+    lyricsSearchInput.focus();
+  }
+
+  function downloadLyricsFile(item) {
+    const isSynced = Boolean(item.syncedLyrics);
+    const content = isSynced ? item.syncedLyrics : (item.plainLyrics || "");
+    if (!content) return;
+    const ext = isSynced ? "lrc" : "txt";
+    const safeName = `${item.artistName || "Unknown"} - ${item.trackName || "Lyrics"}`.replace(/[\\/:*?"<>|]/g, "_");
+    const blob = new Blob([content], { type: "text/plain;charset=utf-8" });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = `${safeName}.${ext}`;
+    a.click();
+    URL.revokeObjectURL(url);
+  }
+
   async function runLyricsSearch() {
     const q = lyricsSearchInput.value.trim();
-    if (!q) return;
+    const artist = lyricsArtistInput.value.trim();
+    if (!q && !artist) return;
     lyricsSearchStatus.textContent = "검색 중...";
     lyricsSearchResults.innerHTML = "";
     try {
-      const res = await fetch(`/api/lyrics/search?q=${encodeURIComponent(q)}`);
+      const params = new URLSearchParams();
+      if (q && artist) {
+        params.set("track", q);
+        params.set("artist", artist);
+      } else if (q) {
+        params.set("q", q);
+      } else {
+        params.set("artist", artist);
+      }
+
+      const res = await fetch(`/api/lyrics/search?${params.toString()}`);
       const data = await res.json();
       if (!res.ok) throw new Error(data.error || "검색 실패");
       const items = data.results || [];
       if (items.length === 0) {
-        lyricsSearchStatus.textContent = "검색 결과가 없습니다. 가수명과 곡 제목을 다르게 입력해보세요.";
+        lyricsSearchStatus.textContent = "검색 결과가 없습니다. 곡 제목이나 가수명을 다르게 입력해보세요.";
         return;
       }
       lyricsSearchStatus.textContent = `${items.length}개의 가사를 찾았습니다.`;
       items.forEach((it) => {
         const li = document.createElement("li");
         li.className = "search-result-item";
+
+        const topRow = document.createElement("div");
+        topRow.className = "search-result-top";
 
         const info = document.createElement("div");
         info.className = "search-result-info";
@@ -584,45 +629,92 @@
         dur.textContent = it.duration ? fmtTime(it.duration) : "--:--";
         meta.appendChild(badge);
         meta.appendChild(dur);
+        if (it.albumName) {
+          const alb = document.createElement("span");
+          alb.textContent = it.albumName;
+          meta.appendChild(alb);
+        }
 
         info.appendChild(title);
         info.appendChild(meta);
 
-        const applyBtn = document.createElement("button");
-        applyBtn.className = "btn-secondary btn-sm";
-        applyBtn.textContent = "적용";
-        applyBtn.addEventListener("click", async () => {
-          if (!activeSongId) return;
-          let payload;
-          if (it.syncedLyrics) {
-            payload = { lrc_text: it.syncedLyrics };
-          } else {
-            const lines = (it.plainLyrics || "").split("\n").map((t) => t.trim()).filter(Boolean);
-            const durSec = AudioEngine.getDuration() || it.duration || (lines.length * 4);
-            const step = lines.length > 0 ? durSec / lines.length : 4;
-            payload = {
-              lyrics: lines.map((text, idx) => ({
-                start: Number((idx * step).toFixed(2)),
-                end: Number(((idx + 1) * step).toFixed(2)),
-                text,
-                words: [],
-              })),
-            };
-          }
-          const putRes = await fetch(`/api/songs/${activeSongId}/lyrics`, {
-            method: "PUT",
-            headers: { "Content-Type": "application/json" },
-            body: JSON.stringify(payload),
-          });
-          if (putRes.ok) {
-            const putData = await putRes.json();
-            LyricsView.setLyrics(putData.lyrics || [], "done");
-            lyricsSearchModal.classList.add("hidden");
-          }
+        const actions = document.createElement("div");
+        actions.className = "search-result-actions";
+
+        const previewBox = document.createElement("pre");
+        previewBox.className = "lyrics-preview-box hidden";
+        previewBox.textContent = it.syncedLyrics || it.plainLyrics || "(내용 없음)";
+
+        const previewBtn = document.createElement("button");
+        previewBtn.className = "btn-secondary btn-sm";
+        previewBtn.textContent = "미리보기";
+        previewBtn.addEventListener("click", () => {
+          const open = previewBox.classList.toggle("hidden") === false;
+          previewBtn.textContent = open ? "접기" : "미리보기";
         });
 
-        li.appendChild(info);
-        li.appendChild(applyBtn);
+        const dlBtn = document.createElement("button");
+        dlBtn.className = "btn-secondary btn-sm";
+        dlBtn.textContent = it.syncedLyrics ? ".lrc 저장" : ".txt 저장";
+        dlBtn.addEventListener("click", () => downloadLyricsFile(it));
+
+        actions.appendChild(previewBtn);
+        actions.appendChild(dlBtn);
+
+        if (activeSongId) {
+          const applyBtn = document.createElement("button");
+          applyBtn.className = "btn-primary btn-sm";
+          applyBtn.textContent = "곡에 적용";
+          applyBtn.addEventListener("click", async () => {
+            let payload;
+            if (it.syncedLyrics) {
+              payload = { lrc_text: it.syncedLyrics };
+            } else {
+              const lines = (it.plainLyrics || "").split("\n").map((t) => t.trim()).filter(Boolean);
+              const durSec = AudioEngine.getDuration() || it.duration || (lines.length * 4);
+              const step = lines.length > 0 ? durSec / lines.length : 4;
+              payload = {
+                lyrics: lines.map((text, idx) => ({
+                  start: Number((idx * step).toFixed(2)),
+                  end: Number(((idx + 1) * step).toFixed(2)),
+                  text,
+                  words: [],
+                })),
+              };
+            }
+            const putRes = await fetch(`/api/songs/${activeSongId}/lyrics`, {
+              method: "PUT",
+              headers: { "Content-Type": "application/json" },
+              body: JSON.stringify(payload),
+            });
+            if (putRes.ok) {
+              const putData = await putRes.json();
+              LyricsView.setLyrics(putData.lyrics || [], "done");
+
+              // Auto-rename legacy "기존 곡 #..." songs when applying DB lyrics
+              if ((singSongTitle.textContent || "").startsWith("기존 곡 #") && it.trackName) {
+                const newTitle = it.artistName ? `${it.artistName} - ${it.trackName}` : it.trackName;
+                const patchRes = await fetch(`/api/songs/${activeSongId}`, {
+                  method: "PATCH",
+                  headers: { "Content-Type": "application/json" },
+                  body: JSON.stringify({ title: newTitle }),
+                });
+                if (patchRes.ok) {
+                  singSongTitle.textContent = newTitle;
+                  refreshLibrary();
+                }
+              }
+
+              lyricsSearchModal.classList.add("hidden");
+            }
+          });
+          actions.appendChild(applyBtn);
+        }
+
+        topRow.appendChild(info);
+        topRow.appendChild(actions);
+        li.appendChild(topRow);
+        li.appendChild(previewBox);
         lyricsSearchResults.appendChild(li);
       });
     } catch (e) {
@@ -630,18 +722,14 @@
     }
   }
 
-  btnSearchLyrics.addEventListener("click", () => {
-    if (!activeSongId) return;
-    const t = singSongTitle.textContent || "";
-    lyricsSearchInput.value = t.startsWith("기존 곡 #") ? "" : t;
-    lyricsSearchStatus.textContent = "";
-    lyricsSearchResults.innerHTML = "";
-    lyricsSearchModal.classList.remove("hidden");
-    lyricsSearchInput.focus();
-  });
+  btnOpenLyricsDb.addEventListener("click", openLyricsDbModal);
+  btnSearchLyrics.addEventListener("click", openLyricsDbModal);
   btnCloseSearchModal.addEventListener("click", () => lyricsSearchModal.classList.add("hidden"));
   btnRunLyricsSearch.addEventListener("click", runLyricsSearch);
   lyricsSearchInput.addEventListener("keydown", (e) => {
+    if (e.key === "Enter") runLyricsSearch();
+  });
+  lyricsArtistInput.addEventListener("keydown", (e) => {
     if (e.key === "Enter") runLyricsSearch();
   });
 
