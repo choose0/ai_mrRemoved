@@ -10,10 +10,12 @@ window.LyricsView = (function () {
   const interludeLabel = document.getElementById("interlude-label");
   const stageLineCurrent = document.getElementById("stage-line-current");
   const stageLineNext = document.getElementById("stage-line-next");
+  const emptyLyricsCta = document.getElementById("btn-empty-lyrics-cta");
   const fullContainer = document.getElementById("lyrics-container");
 
   let lyrics = [];
   let lyricsStatus = "pending";
+  let lyricsProgress = 0;
   let mode = "stage";
   let hasSong = false;
   let syncOffset = 0.0;
@@ -77,10 +79,11 @@ window.LyricsView = (function () {
     if (lyrics.length === 0) {
       const p = document.createElement("p");
       p.className = "lyrics-placeholder";
+      const pctText = lyricsProgress > 0 ? ` (${lyricsProgress}%)` : "";
       p.textContent =
         lyricsStatus === "processing" || lyricsStatus === "pending"
-          ? "가사를 분석하는 중입니다. 잠시만 기다려주세요."
-          : "가사가 없습니다. 상단 [가사 관리]에서 DB 검색, LRC 파일, 직접 편집을 이용하세요.";
+          ? `가사를 분석하는 중입니다${pctText}. 잠시만 기다려주세요.`
+          : "가사가 없습니다. 상단 [가사 관리]에서 DB 검색, Whisper AI 추출, LRC 파일, 직접 편집을 이용하세요.";
       fullContainer.appendChild(p);
       return;
     }
@@ -101,23 +104,26 @@ window.LyricsView = (function () {
   function renderStageIdle() {
     interludeBar.classList.add("hidden");
     if (lyrics.length === 0) {
-      stageLineCurrent.textContent =
-        lyricsStatus === "processing" || lyricsStatus === "pending"
-          ? "가사를 분석하고 있습니다"
-          : "가사가 등록되지 않았습니다";
-      stageLineNext.textContent =
-        lyricsStatus === "processing" || lyricsStatus === "pending"
-          ? "반주는 바로 재생할 수 있습니다"
-          : "상단 [가사 관리] 버튼에서 가사를 검색해 적용할 수 있습니다";
+      const analyzing = lyricsStatus === "processing" || lyricsStatus === "pending";
+      const pctText = lyricsProgress > 0 ? ` (${lyricsProgress}%)` : "";
+      stageLineCurrent.textContent = analyzing
+        ? `가사를 분석하고 있습니다${pctText}`
+        : "가사가 등록되지 않았습니다";
+      stageLineNext.textContent = analyzing
+        ? "반주는 바로 재생할 수 있습니다"
+        : "아래 버튼이나 상단 가사 관리에서 DB 검색 또는 Whisper AI 추출을 실행하세요";
+      emptyLyricsCta?.classList.toggle("hidden", analyzing);
       return;
     }
+    emptyLyricsCta?.classList.add("hidden");
     renderLineContent(stageLineCurrent, lyrics[0]);
     stageLineNext.textContent = lyrics[1] ? lyrics[1].text : "";
   }
 
-  function setLyrics(newLyrics, status = "done") {
+  function setLyrics(newLyrics, status = "done", progress = 0) {
     lyrics = Array.isArray(newLyrics) ? newLyrics : [];
     lyricsStatus = status;
+    lyricsProgress = progress;
     activeLineIdx = -1;
     renderFullList();
     renderStageIdle();

@@ -211,6 +211,27 @@ def import_legacy_songs() -> int:
     return imported
 
 
+def get_retry_info(meta: dict) -> tuple[bool, Optional[str], Optional[Path]]:
+    """Return (can_retry, youtube_url, local_source_path) for an interrupted/failed song."""
+    stype = meta.get("source_type")
+    if stype == "youtube":
+        url = (meta.get("source_url") or "").strip()
+        if not url:
+            skey = meta.get("source_key") or ""
+            if skey.startswith("yt:") and len(skey) > 3:
+                url = f"https://www.youtube.com/watch?v={skey[3:]}"
+        return (bool(url), url or None, None)
+
+    if stype == "file":
+        sdir = song_dir(meta["id"])
+        for match in sdir.glob("source.*"):
+            if match.is_file():
+                return (True, None, match)
+        return (False, None, None)
+
+    return (False, None, None)
+
+
 def recover_interrupted_jobs(tmp_upload_dir: Optional[Path] = None) -> int:
     """Mark in-flight jobs as interrupted after a server restart and clean orphaned temp uploads."""
     recovered = 0
@@ -223,7 +244,7 @@ def recover_interrupted_jobs(tmp_upload_dir: Optional[Path] = None) -> int:
                     sid,
                     status="error",
                     stage_label="중단됨",
-                    error="서버가 종료되어 처리가 중단되었습니다. 곡을 삭제한 뒤 다시 추가해주세요.",
+                    error="서버가 종료되어 처리가 중단되었습니다. 재시도 버튼을 눌러 이어서 처리할 수 있습니다.",
                 )
                 recovered += 1
             elif st == "ready" and meta.get("lyrics_status") == "processing":

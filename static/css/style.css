@@ -124,30 +124,6 @@ button {
   text-overflow: ellipsis;
 }
 
-.next-pill {
-  font-size: 0.9rem;
-  color: var(--text-secondary);
-  background: var(--bg-surface);
-  border: 1px solid var(--border);
-  padding: 0.2rem 0.65rem;
-  border-radius: 4px;
-  white-space: nowrap;
-  flex-shrink: 0;
-}
-
-.next-pill strong {
-  color: var(--text-primary);
-  font-weight: 600;
-  margin-left: 0.3rem;
-}
-
-.topbar-right {
-  display: flex;
-  align-items: center;
-  gap: 0.5rem;
-  flex-shrink: 0;
-}
-
 .btn-tool {
   background: var(--bg-surface);
   border: 1px solid var(--border);
@@ -172,6 +148,34 @@ button {
   background: rgba(37, 99, 235, 0.16);
   border-color: var(--accent-bright);
   color: #93c5fd;
+}
+
+.btn-lyrics-cta {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+  padding: 0.35rem 0.9rem;
+  border-radius: 5px;
+  font-size: 0.92rem;
+  font-weight: 600;
+  background: rgba(37, 99, 235, 0.22);
+  border: 1px solid var(--accent-bright);
+  color: #dbeafe;
+  transition: background 0.12s, color 0.12s, border-color 0.12s;
+}
+
+.btn-lyrics-cta:hover:not(:disabled) {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: #fff;
+}
+
+.btn-lyrics-cta:disabled {
+  opacity: 0.38;
+  background: var(--bg-surface);
+  border-color: var(--border);
+  color: var(--text-muted);
+  cursor: not-allowed;
 }
 
 /* ── Workspace Split ───────────────────────────────────────────────── */
@@ -492,6 +496,18 @@ kbd {
 
 .btn-console:hover {
   background: var(--bg-hover);
+}
+
+.btn-console.active {
+  background: rgba(37, 99, 235, 0.16);
+  border-color: var(--accent-bright);
+  color: #93c5fd;
+}
+
+.playback-modes {
+  display: flex;
+  align-items: center;
+  gap: 0.35rem;
 }
 
 .btn-xs {
@@ -822,67 +838,6 @@ kbd {
   background: rgba(239, 68, 68, 0.12);
 }
 
-/* Queue Box */
-.queue-box {
-  border-top: 1px solid var(--border);
-  padding-top: 0.7rem;
-  display: flex;
-  flex-direction: column;
-  gap: 0.45rem;
-  max-height: 12rem;
-  flex-shrink: 0;
-}
-
-.queue-header {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  font-size: 0.9rem;
-  font-weight: 600;
-  color: var(--text-secondary);
-}
-
-.queue-list {
-  list-style: none;
-  overflow-y: auto;
-  display: flex;
-  flex-direction: column;
-  gap: 0.3rem;
-}
-
-.queue-empty {
-  font-size: 0.85rem;
-  color: var(--text-muted);
-  text-align: center;
-  padding: 0.7rem 0;
-}
-
-.queue-item {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 0.5rem;
-  padding: 0.4rem 0.6rem;
-  background: var(--bg-chassis);
-  border: 1px solid var(--border);
-  border-radius: 5px;
-  font-size: 0.9rem;
-}
-
-.queue-item-title {
-  flex: 1;
-  min-width: 0;
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-
-.queue-order {
-  color: var(--text-secondary);
-  font-size: 0.85rem;
-  font-weight: 600;
-}
-
 /* Add Song Tab */
 .add-mode-tabs {
   display: grid;
@@ -934,26 +889,6 @@ kbd {
 
 .dz-title { font-size: 1rem; font-weight: 600; color: var(--text-primary); }
 .dz-sub { font-size: 0.85rem; color: var(--text-muted); }
-
-.lrc-picker-row {
-  display: flex;
-  align-items: center;
-  gap: 0.5rem;
-  background: var(--bg-chassis);
-  border: 1px solid var(--border);
-  border-radius: 5px;
-  padding: 0.55rem 0.75rem;
-}
-
-.lrc-picker-label { font-size: 0.85rem; color: var(--text-secondary); }
-.lrc-file-name {
-  flex: 1;
-  font-size: 0.85rem;
-  color: var(--text-muted);
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
 
 .field-label { font-size: 0.85rem; font-weight: 600; color: var(--text-secondary); }
 .hint-text { font-size: 0.85rem; color: var(--text-muted); }
@@ -1068,6 +1003,13 @@ kbd {
   max-width: 11rem;
 }
 
+.whisper-controls {
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+  padding: 0.5rem 0;
+}
+
 .modal-help { font-size: 0.9rem; color: var(--text-secondary); }
 
 .search-results-list {
@@ -1166,7 +1108,8 @@ kbd {
 }
 
 .lyrics-textarea:focus { border-color: var(--accent-bright); }
-.modal-footer { display: flex; justify-content: flex-end; }
+.modal-card-sm { max-width: 28rem; }
+.modal-footer { display: flex; justify-content: flex-end; gap: 0.5rem; }
 .btn-ghost { color: var(--text-secondary); padding: 0.3rem 0.6rem; border-radius: 4px; font-size: 0.9rem; }
 .btn-ghost:hover { color: var(--text-primary); background: var(--bg-surface); }
 

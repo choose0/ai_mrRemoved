@@ -57,7 +57,7 @@ def _run_lyrics_job(
     skip_lrclib: bool = False,
 ) -> None:
     try:
-        store.update_song(song_id, lyrics_status="processing")
+        store.update_song(song_id, lyrics_status="processing", lyrics_progress=0)
         if not skip_lrclib:
             meta = store.get_song(song_id) or {}
             lrc_text = lyrics_search.auto_find_synced_lrc(
@@ -70,12 +70,16 @@ def _run_lyrics_job(
                 parsed = parse_lrc_text(lrc_text)
                 if parsed:
                     store.save_lyrics(song_id, parsed)
-                    store.update_song(song_id, lyrics_status="done")
+                    store.update_song(song_id, lyrics_status="done", lyrics_progress=100)
                     return
 
-        lyrics = transcriber.transcribe(str(vocals_path), language=language)
+        lyrics = transcriber.transcribe(
+            str(vocals_path),
+            language=language,
+            progress_cb=lambda p: store.update_song(song_id, lyrics_progress=p),
+        )
         store.save_lyrics(song_id, lyrics)
-        store.update_song(song_id, lyrics_status="done")
+        store.update_song(song_id, lyrics_status="done", lyrics_progress=100)
     except Exception:
         store.update_song(song_id, lyrics_status="error")
 
@@ -123,15 +127,14 @@ def _run_file_pipeline(song_id: str, input_path: Path) -> None:
             stage_label="준비 완료",
             duration=round(duration, 2),
         )
-        _schedule_aux_analysis(song_id)
-    except Exception as e:
-        store.update_song(song_id, status="error", error=str(e), stage_label="처리 실패")
-    finally:
         if input_path.exists():
             try:
                 input_path.unlink()
             except OSError:
                 pass
+        _schedule_aux_analysis(song_id)
+    except Exception as e:
+        store.update_song(song_id, status="error", error=str(e), stage_label="처리 실패")
 
 
 def _run_youtube_pipeline(song_id: str, url: str) -> None:
@@ -181,6 +184,12 @@ store.import_legacy_songs()
 store.recover_interrupted_jobs(UPLOAD_TMP_DIR)
 
 
+def _enrich_song(meta: dict) -> dict:
+    item = dict(meta)
+    item["can_retry"] = store.get_retry_info(item)[0] if item.get("status") == "error" else False
+    return item
+
+
 @app.route("/api/health", methods=["GET"])
 def api_health():
     return jsonify({"ok": True})
@@ -193,7 +202,7 @@ def index():
 
 @app.route("/api/songs", methods=["GET"])
 def api_list_songs():
-    return jsonify({"songs": store.list_songs()})
+    return jsonify({"songs": [_enrich_song(s) for s in store.list_songs()]})
 
 
 @app.route("/api/songs/upload", methods=["POST"])
@@ -237,10 +246,10 @@ def api_upload_song():
     )
     song_id = meta["id"]
 
-    tmp_path = UPLOAD_TMP_DIR / f"{song_id}{ext}"
-    tmp_path.write_bytes(raw_bytes)
+    src_path = store.song_dir(song_id) / f"source{ext}"
+    src_path.write_bytes(raw_bytes)
 
-    tags = lyrics_search.probe_audio_tags(tmp_path)
+    tags = lyrics_search.probe_audio_tags(src_path)
     if tags["artist"] and tags["title"]:
         display_title = f"{tags['artist']} - {tags['title']}"
     elif tags["title"]:
@@ -260,9 +269,9 @@ def api_upload_song():
         store.save_lyrics(song_id, lrc_entries)
         store.update_song(song_id, lyrics_status="done")
 
-    _sep_executor.submit(_run_file_pipeline, song_id, tmp_path)
+    _sep_executor.submit(_run_file_pipeline, song_id, src_path)
 
-    return jsonify({"song": store.get_song(song_id), "cached": False})
+    return jsonify({"song": _enrich_song(store.get_song(song_id)), "cached": False})
 
 
 @app.route("/api/songs/youtube", methods=["POST"])
@@ -291,8 +300,9 @@ def api_youtube_song():
         stage_label="다운로드 대기 중...",
         duration=info.get("duration") or 0.0,
     )
+    store.update_song(meta["id"], source_url=url)
     _sep_executor.submit(_run_youtube_pipeline, meta["id"], url)
-    return jsonify({"song": meta, "cached": False})
+    return jsonify({"song": _enrich_song(store.get_song(meta["id"])), "cached": False})
 
 
 @app.route("/api/songs/<song_id>", methods=["GET"])
@@ -303,7 +313,41 @@ def api_get_song(song_id: str):
     if meta.get("status") == "ready" and meta.get("lyrics_status") == "pending":
         _schedule_aux_analysis(song_id)
         meta = store.get_song(song_id)
-    return jsonify({"song": meta})
+    return jsonify({"song": _enrich_song(meta)})
+
+
+@app.route("/api/songs/<song_id>/retry", methods=["POST"])
+def api_retry_song(song_id: str):
+    meta = store.get_song(song_id)
+    if not meta:
+        return jsonify({"error": "곡을 찾을 수 없습니다."}), 404
+    if meta.get("status") != "error":
+        return jsonify({"error": "오류 상태의 곡만 재시도할 수 있습니다."}), 400
+
+    can_retry, yt_url, src_path = store.get_retry_info(meta)
+    if not can_retry:
+        return jsonify({"error": "원본 정보가 없어 재시도할 수 없습니다. 삭제 후 다시 추가해주세요."}), 400
+
+    if yt_url:
+        store.update_song(
+            song_id,
+            status="downloading",
+            progress=5,
+            stage_label="재시도 준비 중...",
+            error=None,
+        )
+        _sep_executor.submit(_run_youtube_pipeline, song_id, yt_url)
+    elif src_path:
+        store.update_song(
+            song_id,
+            status="separating",
+            progress=10,
+            stage_label="재시도 준비 중...",
+            error=None,
+        )
+        _sep_executor.submit(_run_file_pipeline, song_id, src_path)
+
+    return jsonify({"song": _enrich_song(store.get_song(song_id))})
 
 
 @app.route("/api/songs/<song_id>", methods=["PATCH"])
@@ -336,14 +380,15 @@ def api_get_audio(song_id: str, stem: str):
         return jsonify({"error": "오디오가 아직 준비되지 않았습니다."}), 404
 
     semitones = max(-12, min(12, request.args.get("semitones", default=0, type=int)))
+    tempo = max(0.7, min(1.3, round(request.args.get("tempo", default=1.0, type=float), 2)))
     quality = "hq" if request.args.get("quality", default="fast") == "hq" else "fast"
 
     mr_path, vocals_path = store.get_stem_paths(song_id)
-    if semitones == 0:
+    if semitones == 0 and int(round(tempo * 100)) == 100:
         target = mr_path if stem == "mr" else vocals_path
     else:
         shifted_mr, shifted_voc = pitch_shifter.get_shifted_stems(
-            store.song_dir(song_id), mr_path, vocals_path, semitones, quality
+            store.song_dir(song_id), mr_path, vocals_path, semitones, quality, tempo
         )
         target = shifted_mr if stem == "mr" else shifted_voc
 
@@ -361,18 +406,20 @@ def api_pitch_shift(song_id: str):
 
     data = request.get_json(silent=True) or {}
     semitones = max(-12, min(12, int(data.get("semitones", 0))))
+    tempo = max(0.7, min(1.3, round(float(data.get("tempo", 1.0)), 2)))
     quality = "hq" if data.get("quality") == "hq" else "fast"
 
     mr_path, vocals_path = store.get_stem_paths(song_id)
     pitch_shifter.get_shifted_stems(
-        store.song_dir(song_id), mr_path, vocals_path, semitones, quality
+        store.song_dir(song_id), mr_path, vocals_path, semitones, quality, tempo
     )
 
     return jsonify({
         "semitones": semitones,
+        "tempo": tempo,
         "quality": quality,
-        "mr_url": f"/api/songs/{song_id}/audio/mr?semitones={semitones}&quality={quality}",
-        "vocals_url": f"/api/songs/{song_id}/audio/vocals?semitones={semitones}&quality={quality}",
+        "mr_url": f"/api/songs/{song_id}/audio/mr?semitones={semitones}&tempo={tempo}&quality={quality}",
+        "vocals_url": f"/api/songs/{song_id}/audio/vocals?semitones={semitones}&tempo={tempo}&quality={quality}",
     })
 
 
@@ -383,6 +430,7 @@ def api_get_lyrics(song_id: str):
         return jsonify({"error": "곡을 찾을 수 없습니다."}), 404
     return jsonify({
         "status": meta.get("lyrics_status", "pending"),
+        "progress": meta.get("lyrics_progress", 0),
         "lyrics": store.load_lyrics(song_id),
     })
 
@@ -431,9 +479,9 @@ def api_retranscribe_lyrics(song_id: str):
 
     data = request.get_json(silent=True) or {}
     language = data.get("language") or None
-    store.update_song(song_id, lyrics_status="processing")
+    store.update_song(song_id, lyrics_status="processing", lyrics_progress=0)
     _aux_executor.submit(_run_lyrics_job, song_id, vocals_path, language, True)
-    return jsonify({"status": "processing"})
+    return jsonify({"status": "processing", "progress": 0})
 
 
 

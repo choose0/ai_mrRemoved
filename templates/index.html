@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>MR STUDIO</title>
   <link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/variable/pretendardvariable-dynamic-subset.min.css" />
-  <link rel="stylesheet" href="/static/css/style.css?v=6" />
+  <link rel="stylesheet" href="/static/css/style.css?v=11" />
 </head>
 <body>
   <div class="app-shell">
@@ -18,12 +18,8 @@
         <div class="now-playing-bar">
           <span id="active-song-num" class="song-num-badge mono">---</span>
           <span id="sing-song-title" class="active-song-title">곡을 선택하거나 오른쪽에서 추가하세요</span>
-          <span id="next-queue-pill" class="next-pill hidden">다음 곡 <strong id="next-queue-title"></strong></span>
+          <button id="btn-rename-song" class="btn-console btn-xs" disabled title="곡 이름 변경">이름 변경</button>
         </div>
-      </div>
-
-      <div class="topbar-right">
-        <button id="btn-lyrics-modal" class="btn-tool" disabled>가사 관리</button>
       </div>
     </header>
 
@@ -38,6 +34,14 @@
                 <button id="btn-mode-stage" class="hud-tab active">자막 모드</button>
                 <button id="btn-mode-full" class="hud-tab">전체 가사</button>
               </div>
+              <button id="btn-lyrics-modal" class="btn-lyrics-cta" disabled>
+                <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                  <path d="M9 18V5l12-2v13"/>
+                  <circle cx="6" cy="18" r="3"/>
+                  <circle cx="18" cy="16" r="3"/>
+                </svg>
+                <span>가사 관리</span>
+              </button>
               <span id="aux-status-pill" class="hud-status hidden">가사 분석 중</span>
             </div>
             <div class="hud-right">
@@ -52,7 +56,7 @@
           <div id="lyrics-stage" class="lyrics-stage">
             <div id="monitor-empty" class="monitor-empty">
               <p class="empty-title">
-                오른쪽 선곡 목록에서 곡을 선택하거나<br />
+                오른쪽 보관함에서 곡을 선택하거나<br />
                 곡 추가 탭에서 새 음원을 올려주세요
               </p>
               <div class="shortcut-row">
@@ -70,6 +74,7 @@
               </div>
               <div id="stage-line-current" class="stage-line-current"></div>
               <div id="stage-line-next" class="stage-line-next"></div>
+              <button id="btn-empty-lyrics-cta" class="btn-primary hidden">가사 검색 및 설정</button>
             </div>
 
             <!-- Full Scrollable Lyrics View -->
@@ -86,19 +91,26 @@
 
         <!-- Bottom Console Deck -->
         <section class="console-deck">
-          <!-- Transport -->
+          <!-- Transport (Music Player Controls + Shuffle/Repeat) -->
           <div class="deck-module">
-            <div class="module-head">재생 제어</div>
+            <div class="module-head">
+              <span>재생 제어</span>
+              <div class="playback-modes">
+                <button id="btn-shuffle" class="btn-console btn-xs" title="셔플 재생">셔플</button>
+                <button id="btn-repeat" class="btn-console btn-xs" title="반복 모드 전환">반복 꺼짐</button>
+              </div>
+            </div>
             <div class="transport-row">
+              <button id="btn-prev-song" class="btn-console" title="이전 곡">이전</button>
               <button id="btn-play" class="btn-play" title="재생/일시정지 (Space)">
                 <svg id="icon-play" width="14" height="14" viewBox="0 0 24 24" fill="currentColor"><polygon points="6 4 20 12 6 20 6 4"/></svg>
                 <svg id="icon-pause" class="hidden" width="14" height="14" viewBox="0 0 24 24" fill="currentColor"><rect x="6" y="4" width="4" height="16"/><rect x="14" y="4" width="4" height="16"/></svg>
                 <span id="play-label">재생</span>
               </button>
+              <button id="btn-next-song" class="btn-console" title="다음 곡">다음</button>
               <button id="btn-restart" class="btn-console" title="처음부터 (R)">처음</button>
               <button id="btn-back5" class="btn-console" title="5초 뒤로 (←)">-5s</button>
               <button id="btn-fwd5" class="btn-console" title="5초 앞으로 (→)">+5s</button>
-              <button id="btn-next-song" class="btn-console" title="다음 예약곡 재생">다음곡</button>
             </div>
           </div>
 
@@ -155,27 +167,17 @@
         </section>
       </main>
 
-      <!-- Right Side Panel (2 Focused Tabs) -->
+      <!-- Right Side Panel -->
       <aside class="side-panel">
         <div class="side-tabs">
-          <button class="side-tab active" data-side-tab="library">선곡 <span id="library-count" class="tab-badge mono">0</span></button>
+          <button class="side-tab active" data-side-tab="library">보관함 <span id="library-count" class="tab-badge mono">0</span></button>
           <button class="side-tab" data-side-tab="add">곡 추가</button>
         </div>
 
-        <!-- Tab 1: 선곡 및 예약 -->
+        <!-- Tab 1: 보관함 -->
         <div id="side-tab-library" class="side-body">
           <input id="library-filter" type="text" class="side-input" placeholder="보관함 곡 검색..." />
           <ul id="song-list" class="song-list"></ul>
-
-          <div class="queue-box">
-            <div class="queue-header">
-              <span>예약 목록</span>
-              <span id="queue-count" class="tab-badge mono">0</span>
-            </div>
-            <ul id="queue-list" class="queue-list">
-              <li class="queue-empty">예약된 곡이 없습니다</li>
-            </ul>
-          </div>
         </div>
 
         <!-- Tab 2: 곡 추가 -->
@@ -195,14 +197,6 @@
               <p class="dz-title">음원 파일을 끌어다 놓거나 클릭</p>
               <p class="dz-sub">MP3, WAV, FLAC, OGG, M4A</p>
               <input id="audio-input" type="file" accept=".mp3,.wav,.flac,.ogg,.m4a,.webm,.aac" hidden />
-            </div>
-
-            <div class="lrc-picker-row">
-              <span class="lrc-picker-label">LRC 가사 (선택)</span>
-              <input id="upload-lrc-input" type="file" accept=".lrc" hidden />
-              <button id="btn-pick-upload-lrc" class="btn-console btn-xs">선택</button>
-              <span id="upload-lrc-name" class="lrc-file-name">없음</span>
-              <button id="btn-clear-upload-lrc" class="btn-ghost btn-xs hidden">✕</button>
             </div>
           </div>
 
@@ -229,7 +223,7 @@
     </div>
   </div>
 
-  <!-- Unified Lyrics Management Modal (DB Search + LRC Upload + Direct Edit) -->
+  <!-- Unified Lyrics Management Modal (DB Search + Whisper AI + LRC Upload + Direct Edit) -->
   <div id="lyrics-modal" class="modal-backdrop hidden">
     <div class="modal-card">
       <div class="modal-header">
@@ -239,6 +233,7 @@
 
       <div class="modal-tabs">
         <button class="modal-tab active" data-lyrics-tab="db">가사 검색 (DB)</button>
+        <button class="modal-tab" data-lyrics-tab="whisper">AI 추출 (Whisper)</button>
         <button class="modal-tab" data-lyrics-tab="file">LRC 파일</button>
         <button class="modal-tab" data-lyrics-tab="edit">직접 편집</button>
       </div>
@@ -254,7 +249,22 @@
         <ul id="lyrics-search-results" class="search-results-list"></ul>
       </div>
 
-      <!-- Modal Tab 2: LRC File Upload -->
+      <!-- Modal Tab 2: Whisper AI Transcription -->
+      <div id="lyrics-tab-whisper" class="modal-tab-body hidden">
+        <p class="modal-help">분리된 보컬 트랙에서 Whisper AI(small)로 단어 단위 타임스탬프 가사를 새로 추출합니다.</p>
+        <div class="whisper-controls">
+          <label class="field-label" for="whisper-lang-select">언어 선택</label>
+          <select id="whisper-lang-select" class="side-input">
+            <option value="">자동 감지</option>
+            <option value="ko">한국어</option>
+            <option value="en">영어</option>
+            <option value="ja">일본어</option>
+          </select>
+          <button id="btn-run-whisper" class="btn-primary">Whisper AI로 가사 추출</button>
+        </div>
+      </div>
+
+      <!-- Modal Tab 3: LRC File Upload -->
       <div id="lyrics-tab-file" class="modal-tab-body hidden">
         <div id="modal-lrc-drop" class="drop-zone">
           <p class="dz-title">LRC 가사 파일을 끌어다 놓거나 클릭하여 선택</p>
@@ -263,7 +273,7 @@
         </div>
       </div>
 
-      <!-- Modal Tab 3: Direct LRC Editor -->
+      <!-- Modal Tab 4: Direct LRC Editor -->
       <div id="lyrics-tab-edit" class="modal-tab-body hidden">
         <p class="modal-help">한 줄씩 <code>[mm:ss.xx] 가사 내용</code> 형식으로 수정할 수 있습니다.</p>
         <textarea id="lyrics-editor-textarea" class="lyrics-textarea" spellcheck="false"></textarea>
@@ -274,8 +284,23 @@
     </div>
   </div>
 
-  <script src="/static/js/audioEngine.js?v=6"></script>
-  <script src="/static/js/lyricsView.js?v=6"></script>
-  <script src="/static/js/app.js?v=6"></script>
+  <!-- Rename Song Modal -->
+  <div id="rename-modal" class="modal-backdrop hidden">
+    <div class="modal-card modal-card-sm">
+      <div class="modal-header">
+        <h3>곡 이름 변경</h3>
+        <button id="btn-close-rename-modal" class="btn-ghost btn-sm">닫기</button>
+      </div>
+      <input id="rename-input" type="text" class="side-input" placeholder="새 곡 이름 입력..." />
+      <div class="modal-footer gap-sm">
+        <button id="btn-cancel-rename" class="btn-console">취소</button>
+        <button id="btn-save-rename" class="btn-primary">저장</button>
+      </div>
+    </div>
+  </div>
+
+  <script src="/static/js/audioEngine.js?v=11"></script>
+  <script src="/static/js/lyricsView.js?v=11"></script>
+  <script src="/static/js/app.js?v=11"></script>
 </body>
 </html>

@@ -1,6 +1,7 @@
 /**
  * Main application controller for MR STUDIO.
- * Manages library, reservation queue, 2-tab side panel, unified lyrics management modal,
+ * Manages library, shuffle/repeat playback, 2-tab side panel,
+ * unified lyrics management modal (LRCLIB DB, Whisper AI, LRC file, editor),
  * upload/YouTube processing, steppers, and keyboard shortcuts.
  */
 (function () {
@@ -9,13 +10,13 @@
   // Topbar
   const activeSongNum = el("active-song-num");
   const singSongTitle = el("sing-song-title");
-  const nextQueuePill = el("next-queue-pill");
-  const nextQueueTitle = el("next-queue-title");
-  const btnLyricsModal = el("btn-lyrics-modal");
+  const btnRenameSong = el("btn-rename-song");
 
   // Monitor HUD
   const btnModeStage = el("btn-mode-stage");
   const btnModeFull = el("btn-mode-full");
+  const btnLyricsModal = el("btn-lyrics-modal");
+  const btnEmptyLyricsCta = el("btn-empty-lyrics-cta");
   const btnFontDown = el("btn-font-down");
   const btnFontUp = el("btn-font-up");
   const auxStatusPill = el("aux-status-pill");
@@ -26,14 +27,17 @@
   const timeCurrent = el("time-current");
   const timeDuration = el("time-duration");
   const seekbar = el("seekbar");
+  const btnPrevSong = el("btn-prev-song");
   const btnPlay = el("btn-play");
   const iconPlay = el("icon-play");
   const iconPause = el("icon-pause");
   const playLabel = el("play-label");
+  const btnNextSong = el("btn-next-song");
   const btnRestart = el("btn-restart");
   const btnBack5 = el("btn-back5");
   const btnFwd5 = el("btn-fwd5");
-  const btnNextSong = el("btn-next-song");
+  const btnShuffle = el("btn-shuffle");
+  const btnRepeat = el("btn-repeat");
 
   // Key
   const btnKeyDown = el("btn-key-down");
@@ -67,8 +71,6 @@
   const libraryCountEl = el("library-count");
   const libraryFilterInput = el("library-filter");
   const songListEl = el("song-list");
-  const queueCountEl = el("queue-count");
-  const queueListEl = el("queue-list");
 
   // Add Song Tab
   const addModeTabs = document.querySelectorAll(".add-mode-tab");
@@ -76,10 +78,6 @@
   const panelYoutube = el("panel-youtube");
   const dropZone = el("drop-zone");
   const audioInput = el("audio-input");
-  const uploadLrcInput = el("upload-lrc-input");
-  const btnPickUploadLrc = el("btn-pick-upload-lrc");
-  const uploadLrcName = el("upload-lrc-name");
-  const btnClearUploadLrc = el("btn-clear-upload-lrc");
   const ytUrlInput = el("yt-url-input");
   const btnYtSubmit = el("btn-yt-submit");
   const uploadProgressBox = el("upload-progress-box");
@@ -94,6 +92,7 @@
   const modalTabs = document.querySelectorAll(".modal-tab");
   const modalTabBodies = {
     db: el("lyrics-tab-db"),
+    whisper: el("lyrics-tab-whisper"),
     file: el("lyrics-tab-file"),
     edit: el("lyrics-tab-edit"),
   };
@@ -102,16 +101,24 @@
   const btnRunLyricsSearch = el("btn-run-lyrics-search");
   const lyricsSearchStatus = el("lyrics-search-status");
   const lyricsSearchResults = el("lyrics-search-results");
+  const whisperLangSelect = el("whisper-lang-select");
+  const btnRunWhisper = el("btn-run-whisper");
   const modalLrcDrop = el("modal-lrc-drop");
   const singLrcInput = el("sing-lrc-input");
   const lyricsTextarea = el("lyrics-editor-textarea");
   const btnSaveLyrics = el("btn-save-lyrics");
 
+  // Rename Modal
+  const renameModal = el("rename-modal");
+  const btnCloseRenameModal = el("btn-close-rename-modal");
+  const btnCancelRename = el("btn-cancel-rename");
+  const renameInput = el("rename-input");
+  const btnSaveRename = el("btn-save-rename");
+  let renamingSongId = null;
+
   let songs = [];
   let songNumberMap = new Map();
-  let queue = [];
   let activeSongId = null;
-  let pendingLrcFile = null;
   let pollTimer = null;
   let auxPollTimer = null;
   let isSeeking = false;
@@ -119,6 +126,8 @@
   let currentQuality = "fast";
   let currentTempo = 1.0;
   let currentSync = 0.0;
+  let isShuffle = false;
+  let repeatMode = "off"; // "off" | "all" | "one"
 
   function fmtTime(sec) {
     if (!sec || isNaN(sec)) return "0:00";
@@ -156,60 +165,62 @@
     }
   }
 
-  function renderQueue() {
-    queueCountEl.textContent = queue.length;
-    queueListEl.innerHTML = "";
+  function getReadySongs() {
+    return songs.filter((s) => s.status === "ready");
+  }
 
-    if (queue.length === 0) {
-      const li = document.createElement("li");
-      li.className = "queue-empty";
-      li.textContent = "예약된 곡이 없습니다";
-      queueListEl.appendChild(li);
-      nextQueuePill.classList.add("hidden");
+  function playPrevSong() {
+    const ready = getReadySongs();
+    if (ready.length === 0) return;
+    if (activeSongId && AudioEngine.getCurrentTime() > 3) {
+      AudioEngine.seek(0);
+      return;
+    }
+    if (isShuffle && ready.length > 1) {
+      const others = ready.filter((s) => s.id !== activeSongId);
+      const pick = others[Math.floor(Math.random() * others.length)];
+      openSong(pick.id, true);
+      return;
+    }
+    const idx = ready.findIndex((s) => s.id === activeSongId);
+    const prevIdx = idx <= 0 ? ready.length - 1 : idx - 1;
+    openSong(ready[prevIdx].id, true);
+  }
+
+  function playNextSong(fromEnded = false) {
+    const ready = getReadySongs();
+    if (ready.length === 0) return;
+
+    if (fromEnded && repeatMode === "one" && activeSongId) {
+      AudioEngine.seek(0);
+      AudioEngine.play();
       return;
     }
 
-    nextQueueTitle.textContent = queue[0].title || "곡";
-    nextQueuePill.classList.remove("hidden");
+    if (isShuffle) {
+      if (ready.length === 1) {
+        if (!fromEnded || repeatMode === "all") {
+          AudioEngine.seek(0);
+          AudioEngine.play();
+        }
+        return;
+      }
+      const others = ready.filter((s) => s.id !== activeSongId);
+      const pick = others[Math.floor(Math.random() * others.length)];
+      openSong(pick.id, true);
+      return;
+    }
 
-    queue.forEach((item, idx) => {
-      const li = document.createElement("li");
-      li.className = "queue-item";
-
-      const order = document.createElement("span");
-      order.className = "queue-order mono";
-      order.textContent = `#${idx + 1}`;
-
-      const title = document.createElement("span");
-      title.className = "queue-item-title";
-      title.textContent = item.title || "곡";
-
-      const rm = document.createElement("button");
-      rm.className = "song-del-btn";
-      rm.textContent = "✕";
-      rm.title = "예약 취소";
-      rm.addEventListener("click", () => {
-        queue.splice(idx, 1);
-        renderQueue();
-      });
-
-      li.appendChild(order);
-      li.appendChild(title);
-      li.appendChild(rm);
-      queueListEl.appendChild(li);
-    });
-  }
-
-  function addToQueue(song) {
-    queue.push(song);
-    renderQueue();
-  }
-
-  function playNextInQueue() {
-    if (queue.length === 0) return;
-    const next = queue.shift();
-    renderQueue();
-    openSong(next.id, true);
+    const idx = ready.findIndex((s) => s.id === activeSongId);
+    if (idx < 0) {
+      openSong(ready[0].id, true);
+      return;
+    }
+    if (idx + 1 < ready.length) {
+      openSong(ready[idx + 1].id, true);
+    } else if (repeatMode === "all" || !fromEnded) {
+      openSong(ready[0].id, true);
+    }
   }
 
   async function refreshLibrary() {
@@ -259,17 +270,27 @@
       const actions = document.createElement("div");
       actions.className = "song-actions";
 
-      if (song.status === "ready") {
-        const resBtn = document.createElement("button");
-        resBtn.className = "btn-reserve";
-        resBtn.textContent = "예약";
-        resBtn.title = "예약 목록에 추가";
-        resBtn.addEventListener("click", (e) => {
+      if (song.status === "error" && song.can_retry) {
+        const retryBtn = document.createElement("button");
+        retryBtn.className = "btn-reserve";
+        retryBtn.textContent = "재시도";
+        retryBtn.title = "기존 음원/링크로 다시 처리";
+        retryBtn.addEventListener("click", (e) => {
           e.stopPropagation();
-          addToQueue(song);
+          retrySong(song.id);
         });
-        actions.appendChild(resBtn);
+        actions.appendChild(retryBtn);
       }
+
+      const renameBtn = document.createElement("button");
+      renameBtn.className = "btn-reserve";
+      renameBtn.textContent = "이름";
+      renameBtn.title = "곡 이름 변경";
+      renameBtn.addEventListener("click", (e) => {
+        e.stopPropagation();
+        openRenameModal(song.id, song.title || "");
+      });
+      actions.appendChild(renameBtn);
 
       const delBtn = document.createElement("button");
       delBtn.className = "song-del-btn";
@@ -278,14 +299,13 @@
       delBtn.addEventListener("click", async (e) => {
         e.stopPropagation();
         await fetch(`/api/songs/${song.id}`, { method: "DELETE" });
-        queue = queue.filter((qItem) => qItem.id !== song.id);
-        renderQueue();
         if (activeSongId === song.id) {
           AudioEngine.pause();
           activeSongId = null;
           activeSongNum.textContent = "---";
           singSongTitle.textContent = "곡을 선택하거나 오른쪽에서 추가하세요";
           btnLyricsModal.disabled = true;
+          btnRenameSong.disabled = true;
           LyricsView.setHasSong(false);
         }
         refreshLibrary();
@@ -303,7 +323,7 @@
           switchSideTab("add");
           clearInterval(pollTimer);
           uploadProgressBox.classList.add("hidden");
-          uploadErrorBox.textContent = song.error || "처리 중 중단된 곡입니다. 삭제 후 다시 추가해주세요.";
+          uploadErrorBox.textContent = song.error || "처리 중 중단된 곡입니다. 재시도하거나 삭제 후 다시 추가해주세요.";
           uploadErrorBox.classList.remove("hidden");
         } else {
           switchSideTab("add");
@@ -319,6 +339,7 @@
     clearInterval(auxPollTimer);
     activeSongId = songId;
     btnLyricsModal.disabled = false;
+    btnRenameSong.disabled = false;
     LyricsView.setHasSong(true);
     renderSongList();
 
@@ -346,10 +367,12 @@
   async function loadAuxData(songId) {
     const lyrRes = await fetch(`/api/songs/${songId}/lyrics`);
     const lyrData = await lyrRes.json();
+    const pct = lyrData.progress ?? 0;
 
-    LyricsView.setLyrics(lyrData.lyrics || [], lyrData.status);
+    LyricsView.setLyrics(lyrData.lyrics || [], lyrData.status, pct);
 
     const busy = lyrData.status === "processing" || lyrData.status === "pending";
+    auxStatusPill.textContent = pct > 0 ? `가사 분석 중 (${pct}%)` : "가사 분석 중";
     auxStatusPill.classList.toggle("hidden", !busy);
   }
 
@@ -369,7 +392,24 @@
         clearInterval(auxPollTimer);
         auxStatusPill.classList.add("hidden");
       }
-    }, 2000);
+    }, 1200);
+  }
+
+  async function retrySong(songId) {
+    uploadErrorBox.classList.add("hidden");
+    try {
+      const res = await fetch(`/api/songs/${songId}/retry`, { method: "POST" });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error || "재시도 실패");
+      switchSideTab("add");
+      await refreshLibrary();
+      watchSongProgress(songId);
+    } catch (e) {
+      switchSideTab("add");
+      uploadProgressBox.classList.add("hidden");
+      uploadErrorBox.textContent = e.message;
+      uploadErrorBox.classList.remove("hidden");
+    }
   }
 
   function watchSongProgress(songId) {
@@ -431,7 +471,7 @@
     pollTimer = setInterval(check, 1500);
   }
 
-  async function submitFiles(audioFile, lrcFile) {
+  async function submitFiles(audioFile) {
     uploadErrorBox.classList.add("hidden");
     uploadProgressBox.classList.remove("hidden");
     uploadStageLabel.textContent = "파일 업로드 중...";
@@ -440,7 +480,6 @@
 
     const form = new FormData();
     form.append("file", audioFile);
-    if (lrcFile) form.append("lrc", lrcFile);
 
     try {
       const res = await fetch("/api/songs/upload", { method: "POST", body: form });
@@ -548,33 +587,13 @@
     dropZone.classList.remove("dragging");
     const files = Array.from(e.dataTransfer.files || []);
     const audio = files.find((f) => /\.(mp3|wav|flac|ogg|m4a|webm|aac)$/i.test(f.name));
-    const lrc = files.find((f) => /\.lrc$/i.test(f.name));
-    if (lrc) {
-      pendingLrcFile = lrc;
-      uploadLrcName.textContent = lrc.name;
-      btnClearUploadLrc.classList.remove("hidden");
-    }
-    if (audio) submitFiles(audio, lrc || pendingLrcFile);
+    if (audio) submitFiles(audio);
   });
 
   audioInput.addEventListener("change", () => {
     const f = audioInput.files[0];
-    if (f) submitFiles(f, pendingLrcFile);
+    if (f) submitFiles(f);
     audioInput.value = "";
-  });
-
-  btnPickUploadLrc.addEventListener("click", () => uploadLrcInput.click());
-  uploadLrcInput.addEventListener("change", () => {
-    const f = uploadLrcInput.files[0] || null;
-    pendingLrcFile = f;
-    uploadLrcName.textContent = f ? f.name : "없음";
-    btnClearUploadLrc.classList.toggle("hidden", !f);
-  });
-  btnClearUploadLrc.addEventListener("click", () => {
-    pendingLrcFile = null;
-    uploadLrcInput.value = "";
-    uploadLrcName.textContent = "없음";
-    btnClearUploadLrc.classList.add("hidden");
   });
 
   btnYtSubmit.addEventListener("click", submitYoutube);
@@ -602,9 +621,7 @@
   });
 
   AudioEngine.onEnded(() => {
-    if (queue.length > 0) {
-      playNextInQueue();
-    }
+    playNextSong(true);
   });
 
   AudioEngine.onKeyLoading((loading) => {
@@ -626,14 +643,28 @@
     LyricsView.setMode("full");
   });
 
+  btnPrevSong.addEventListener("click", playPrevSong);
   btnPlay.addEventListener("click", () => AudioEngine.togglePlay());
+  btnNextSong.addEventListener("click", () => playNextSong(false));
   btnRestart.addEventListener("click", () => {
     AudioEngine.seek(0);
     AudioEngine.play();
   });
   btnBack5.addEventListener("click", () => AudioEngine.seek(AudioEngine.getCurrentTime() - 5));
   btnFwd5.addEventListener("click", () => AudioEngine.seek(AudioEngine.getCurrentTime() + 5));
-  btnNextSong.addEventListener("click", playNextInQueue);
+
+  btnShuffle.addEventListener("click", () => {
+    isShuffle = !isShuffle;
+    btnShuffle.classList.toggle("active", isShuffle);
+  });
+
+  btnRepeat.addEventListener("click", () => {
+    const order = ["off", "all", "one"];
+    const labels = { off: "반복 꺼짐", all: "전체 반복", one: "한 곡 반복" };
+    repeatMode = order[(order.indexOf(repeatMode) + 1) % order.length];
+    btnRepeat.textContent = labels[repeatMode];
+    btnRepeat.classList.toggle("active", repeatMode !== "off");
+  });
 
   seekbar.addEventListener("mousedown", () => { isSeeking = true; });
   seekbar.addEventListener("touchstart", () => { isSeeking = true; });
@@ -678,12 +709,15 @@
   });
 
   // ── Unified Lyrics Management Modal ───────────────────────────────────────
-  btnLyricsModal.addEventListener("click", () => {
+  function openLyricsModal() {
     if (!activeSongId) return;
     lyricsModal.classList.remove("hidden");
     switchLyricsModalTab("db");
     lyricsSearchInput.focus();
-  });
+  }
+
+  btnLyricsModal.addEventListener("click", openLyricsModal);
+  btnEmptyLyricsCta?.addEventListener("click", openLyricsModal);
 
   btnCloseLyricsModal.addEventListener("click", () => lyricsModal.classList.add("hidden"));
   modalTabs.forEach((tab) => {
@@ -842,6 +876,23 @@
   lyricsSearchInput.addEventListener("keydown", (e) => { if (e.key === "Enter") runLyricsSearch(); });
   lyricsArtistInput.addEventListener("keydown", (e) => { if (e.key === "Enter") runLyricsSearch(); });
 
+  btnRunWhisper.addEventListener("click", async () => {
+    if (!activeSongId) return;
+    const language = whisperLangSelect.value || null;
+    const res = await fetch(`/api/songs/${activeSongId}/retranscribe`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ language }),
+    });
+    if (res.ok) {
+      lyricsModal.classList.add("hidden");
+      auxStatusPill.textContent = "가사 분석 중 (0%)";
+      auxStatusPill.classList.remove("hidden");
+      LyricsView.setLyrics([], "processing", 0);
+      startAuxPolling(activeSongId);
+    }
+  });
+
   async function applyLrcFile(file) {
     if (!file || !activeSongId) return;
     const text = await file.text();
@@ -886,12 +937,51 @@
     }
   });
 
+  // ── Rename Song Modal ─────────────────────────────────────────────────────
+  function openRenameModal(songId, currentTitle) {
+    renamingSongId = songId;
+    renameInput.value = currentTitle || "";
+    renameModal.classList.remove("hidden");
+    renameInput.focus();
+    renameInput.select();
+  }
+
+  async function saveRename() {
+    if (!renamingSongId) return;
+    const newTitle = renameInput.value.trim();
+    if (!newTitle) return;
+    const res = await fetch(`/api/songs/${renamingSongId}`, {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ title: newTitle }),
+    });
+    if (res.ok) {
+      if (renamingSongId === activeSongId) {
+        singSongTitle.textContent = newTitle;
+      }
+      renameModal.classList.add("hidden");
+      renamingSongId = null;
+      refreshLibrary();
+    }
+  }
+
+  btnRenameSong.addEventListener("click", () => {
+    if (activeSongId) openRenameModal(activeSongId, singSongTitle.textContent || "");
+  });
+  btnCloseRenameModal.addEventListener("click", () => renameModal.classList.add("hidden"));
+  btnCancelRename.addEventListener("click", () => renameModal.classList.add("hidden"));
+  btnSaveRename.addEventListener("click", saveRename);
+  renameInput.addEventListener("keydown", (e) => {
+    if (e.key === "Enter") saveRename();
+    else if (e.key === "Escape") renameModal.classList.add("hidden");
+  });
+
   // Keyboard shortcuts
   document.addEventListener("keydown", (e) => {
     if (!activeSongId) return;
     const tag = (e.target.tagName || "").toLowerCase();
     if (tag === "input" && e.target.type !== "range") return;
-    if (tag === "textarea") return;
+    if (tag === "textarea" || tag === "select") return;
 
     if (e.code === "Space") {
       e.preventDefault();
@@ -925,6 +1015,5 @@
   btnFontDown?.addEventListener("click", () => applyLyricScale(lyricScale - 0.1));
   btnFontUp?.addEventListener("click", () => applyLyricScale(lyricScale + 0.1));
 
-  renderQueue();
   refreshLibrary();
 })();

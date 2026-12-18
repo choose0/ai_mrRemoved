@@ -1,223 +1,278 @@
 /**
- * Dual-stem HTML5 <audio> engine.
- * - Uses native HTML5 <audio>.volume directly for reliable playback.
- * - Tempo uses native preservesPitch=true (no pitch drift, timeline stays locked).
- * - Key uses server-side FFmpeg pitch-shifting with debounced seamless track swap.
+ * Sample-accurate Web Audio API AudioBufferSourceNode engine.
+ * - Both MR and Vocals buffers start on the exact same hardware audio sample (0.000ms phase offset),
+ *   completely eliminating comb-filtering ("선풍기 소리") and sync drift.
+ * - Key and Tempo are both processed cleanly server-side and cached, keeping timeline aligned.
  */
 window.AudioEngine = (function () {
-  const mrAudio = new Audio();
-  const vocAudio = new Audio();
-  mrAudio.preload = "auto";
-  vocAudio.preload = "auto";
+  let ctx = null;
+  let mrGain = null;
+  let vocGain = null;
 
-  let mrVol = 1.0;
-  let vocVol = 0.0;
-  mrAudio.volume = mrVol;
-  vocAudio.volume = vocVol;
+  let mrBuffer = null;
+  let vocBuffer = null;
+  let mrSrc = null;
+  let vocSrc = null;
 
-  // State
   let currentSongId = null;
   let semitones = 0;
   let quality = "fast";
   let tempo = 1.0;
+  let mrVol = 1.0;
+  let vocVol = 0.0;
 
-  let keyDebounceTimer = null;
-  let keyRequestSeq = 0;
+  let isPlayingState = false;
+  let startCtxTime = 0;
+  let offsetBufferSec = 0; // current position inside the active (possibly tempo-scaled) buffer
+  let loadSeq = 0;
+  let shiftSeq = 0;
+  let shiftTimer = null;
+  let rafId = null;
+
   let onKeyLoading = null;
   let onTimeUpdateCb = null;
   let onPlayStateCb = null;
   let onEndedCb = null;
-  let rafId = null;
 
-  function applyPreservesPitch(el, rate) {
-    el.preservesPitch = true;
-    el.webkitPreservesPitch = true;
-    el.mozPreservesPitch = true;
-    el.playbackRate = rate;
+  function ensureContext() {
+    if (!ctx) {
+      const AudioCtx = window.AudioContext || window.webkitAudioContext;
+      ctx = new AudioCtx();
+      mrGain = ctx.createGain();
+      vocGain = ctx.createGain();
+      mrGain.gain.value = mrVol;
+      vocGain.gain.value = vocVol;
+      mrGain.connect(ctx.destination);
+      vocGain.connect(ctx.destination);
+    }
+    return ctx;
+  }
+
+  function getOriginalDuration() {
+    if (!mrBuffer) return 0;
+    return mrBuffer.duration * tempo;
+  }
+
+  function getCurrentSongTime() {
+    if (!mrBuffer) return 0;
+    const bufPos = isPlayingState
+      ? offsetBufferSec + (ctx.currentTime - startCtxTime)
+      : offsetBufferSec;
+    const songTime = bufPos * tempo;
+    return Math.max(0, Math.min(songTime, getOriginalDuration()));
+  }
+
+  function stopSources() {
+    cancelAnimationFrame(rafId);
+    if (mrSrc) {
+      mrSrc.onended = null;
+      try { mrSrc.stop(); } catch (_) {}
+      try { mrSrc.disconnect(); } catch (_) {}
+      mrSrc = null;
+    }
+    if (vocSrc) {
+      try { vocSrc.stop(); } catch (_) {}
+      try { vocSrc.disconnect(); } catch (_) {}
+      vocSrc = null;
+    }
   }
 
   function startTick() {
     cancelAnimationFrame(rafId);
     const tick = () => {
-      if (!mrAudio.paused) {
-        if (vocAudio.readyState >= 2 && Math.abs(vocAudio.currentTime - mrAudio.currentTime) > 0.06) {
-          vocAudio.currentTime = mrAudio.currentTime;
-        }
-        onTimeUpdateCb?.(mrAudio.currentTime, mrAudio.duration || 0);
-        rafId = requestAnimationFrame(tick);
-      }
+      if (!isPlayingState) return;
+      onTimeUpdateCb?.(getCurrentSongTime(), getOriginalDuration());
+      rafId = requestAnimationFrame(tick);
     };
     rafId = requestAnimationFrame(tick);
   }
 
-  mrAudio.addEventListener("ended", () => {
-    cancelAnimationFrame(rafId);
-    vocAudio.pause();
-    onPlayStateCb?.(false);
-    onEndedCb?.();
-  });
-
-  function waitReady(el) {
-    return new Promise((resolve) => {
-      if (el.readyState >= 1) {
-        resolve();
-        return;
-      }
-      const onDone = () => {
-        el.removeEventListener("loadedmetadata", onDone);
-        el.removeEventListener("error", onDone);
-        resolve();
-      };
-      el.addEventListener("loadedmetadata", onDone);
-      el.addEventListener("error", onDone);
-    });
+  async function fetchAndDecode(url) {
+    const c = ensureContext();
+    const res = await fetch(url);
+    if (!res.ok) throw new Error(`오디오 로드 실패 (${res.status})`);
+    const arr = await res.arrayBuffer();
+    return await c.decodeAudioData(arr);
   }
 
   async function loadSong(songId) {
     pause();
     currentSongId = songId;
     semitones = 0;
-    keyRequestSeq++;
-    clearTimeout(keyDebounceTimer);
+    tempo = 1.0;
+    offsetBufferSec = 0;
+    clearTimeout(shiftTimer);
+    const seq = ++loadSeq;
+    shiftSeq++;
 
-    mrAudio.src = `/api/songs/${songId}/audio/mr?semitones=0`;
-    vocAudio.src = `/api/songs/${songId}/audio/vocals?semitones=0`;
-    mrAudio.volume = mrVol;
-    vocAudio.volume = vocVol;
-    mrAudio.load();
-    vocAudio.load();
+    const mrUrl = `/api/songs/${songId}/audio/mr?semitones=0&tempo=1.0`;
+    const vocUrl = `/api/songs/${songId}/audio/vocals?semitones=0&tempo=1.0`;
 
-    await Promise.all([waitReady(mrAudio), waitReady(vocAudio)]);
-    applyPreservesPitch(mrAudio, tempo);
-    applyPreservesPitch(vocAudio, tempo);
-    mrAudio.currentTime = 0;
-    vocAudio.currentTime = 0;
-    onTimeUpdateCb?.(0, mrAudio.duration || 0);
-    onPlayStateCb?.(false);
+    onKeyLoading?.(true);
+    try {
+      const [mb, vb] = await Promise.all([
+        fetchAndDecode(mrUrl),
+        fetchAndDecode(vocUrl).catch(() => null),
+      ]);
+      if (seq !== loadSeq) return;
+      mrBuffer = mb;
+      vocBuffer = vb;
+      offsetBufferSec = 0;
+      onTimeUpdateCb?.(0, getOriginalDuration());
+      onPlayStateCb?.(false);
+    } finally {
+      if (seq === loadSeq) onKeyLoading?.(false);
+    }
   }
 
   async function play() {
-    if (!currentSongId) return;
-    applyPreservesPitch(mrAudio, tempo);
-    applyPreservesPitch(vocAudio, tempo);
-    mrAudio.volume = mrVol;
-    vocAudio.volume = vocVol;
-
-    if (vocAudio.readyState >= 1 && Math.abs(vocAudio.currentTime - mrAudio.currentTime) > 0.05) {
-      vocAudio.currentTime = mrAudio.currentTime;
+    if (!currentSongId || !mrBuffer) return;
+    const c = ensureContext();
+    if (c.state === "suspended") {
+      await c.resume();
     }
 
-    try {
-      await mrAudio.play();
-    } catch (err) {
-      console.error("MR audio playback error:", err);
+    stopSources();
+
+    const clampedOffset = Math.max(0, Math.min(offsetBufferSec, Math.max(0, mrBuffer.duration - 0.01)));
+    offsetBufferSec = clampedOffset;
+
+    mrSrc = c.createBufferSource();
+    mrSrc.buffer = mrBuffer;
+    mrSrc.connect(mrGain);
+
+    if (vocBuffer) {
+      vocSrc = c.createBufferSource();
+      vocSrc.buffer = vocBuffer;
+      vocSrc.connect(vocGain);
+    }
+
+    const t0 = c.currentTime + 0.02;
+    startCtxTime = t0;
+    isPlayingState = true;
+
+    const capturedMrSrc = mrSrc;
+    mrSrc.onended = () => {
+      if (mrSrc !== capturedMrSrc || !isPlayingState) return;
+      isPlayingState = false;
+      cancelAnimationFrame(rafId);
+      offsetBufferSec = 0;
+      stopSources();
       onPlayStateCb?.(false);
-      return;
-    }
+      onTimeUpdateCb?.(0, getOriginalDuration());
+      onEndedCb?.();
+    };
 
-    vocAudio.play().catch((err) => {
-      console.warn("Vocals audio playback warning:", err);
-    });
+    mrSrc.start(t0, clampedOffset);
+    if (vocSrc) {
+      vocSrc.start(t0, clampedOffset);
+    }
 
     onPlayStateCb?.(true);
     startTick();
   }
 
   function pause() {
-    cancelAnimationFrame(rafId);
-    mrAudio.pause();
-    vocAudio.pause();
+    if (isPlayingState && ctx) {
+      offsetBufferSec = Math.max(0, offsetBufferSec + (ctx.currentTime - startCtxTime));
+    }
+    isPlayingState = false;
+    stopSources();
     onPlayStateCb?.(false);
   }
 
   function togglePlay() {
-    if (mrAudio.paused) {
+    if (isPlayingState) {
+      pause();
+    } else {
+      play();
+    }
+  }
+
+  function seek(songSec) {
+    if (!currentSongId || !mrBuffer) return;
+    const dur = getOriginalDuration();
+    const clampedSong = Math.max(0, Math.min(songSec, dur || songSec));
+    offsetBufferSec = clampedSong / tempo;
+
+    if (isPlayingState) {
       play();
     } else {
-      pause();
+      onTimeUpdateCb?.(clampedSong, dur);
     }
   }
 
-  function seek(time) {
+  function scheduleTransform(nextSemitones, nextQuality, nextTempo) {
     if (!currentSongId) return;
-    const dur = mrAudio.duration || 0;
-    const clamped = Math.max(0, Math.min(time, dur || time));
-    mrAudio.currentTime = clamped;
-    if (vocAudio.readyState >= 1) {
-      vocAudio.currentTime = clamped;
-    }
-    onTimeUpdateCb?.(clamped, dur);
-  }
+    semitones = Math.max(-12, Math.min(12, nextSemitones));
+    quality = nextQuality === "hq" ? "hq" : "fast";
+    tempo = Math.max(0.7, Math.min(1.3, Math.round(nextTempo * 100) / 100));
 
-  function setTempo(newTempo) {
-    tempo = Math.max(0.7, Math.min(1.3, newTempo));
-    applyPreservesPitch(mrAudio, tempo);
-    applyPreservesPitch(vocAudio, tempo);
-  }
-
-  function setMrVolume(v) {
-    mrVol = Math.max(0, Math.min(1, v));
-    mrAudio.volume = mrVol;
-  }
-
-  function setVocalsVolume(v) {
-    vocVol = Math.max(0, Math.min(1, v));
-    vocAudio.volume = vocVol;
-  }
-
-  function setKey(newSemitones, newQuality) {
-    if (!currentSongId) return;
-    semitones = Math.max(-12, Math.min(12, newSemitones));
-    quality = newQuality === "hq" ? "hq" : "fast";
-
-    clearTimeout(keyDebounceTimer);
-    const seq = ++keyRequestSeq;
+    clearTimeout(shiftTimer);
+    const seq = ++shiftSeq;
     onKeyLoading?.(true);
 
-    keyDebounceTimer = setTimeout(async () => {
+    shiftTimer = setTimeout(async () => {
       try {
         const res = await fetch(`/api/songs/${currentSongId}/pitch-shift`, {
           method: "POST",
           headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ semitones, quality }),
+          body: JSON.stringify({ semitones, quality, tempo }),
         });
-        if (!res.ok) throw new Error("키 변환 실패");
+        if (!res.ok) throw new Error("키/템포 변환 실패");
         const data = await res.json();
-        if (seq !== keyRequestSeq) return;
+        if (seq !== shiftSeq) return;
 
-        const wasPlaying = !mrAudio.paused;
-        const savedTime = mrAudio.currentTime || 0;
-        mrAudio.pause();
-        vocAudio.pause();
+        const [mb, vb] = await Promise.all([
+          fetchAndDecode(data.mr_url),
+          fetchAndDecode(data.vocals_url).catch(() => null),
+        ]);
+        if (seq !== shiftSeq) return;
 
-        mrAudio.src = data.mr_url;
-        vocAudio.src = data.vocals_url;
-        mrAudio.volume = mrVol;
-        vocAudio.volume = vocVol;
-        mrAudio.load();
-        vocAudio.load();
+        const wasPlaying = isPlayingState;
+        const savedSongTime = getCurrentSongTime();
 
-        await Promise.all([waitReady(mrAudio), waitReady(vocAudio)]);
-        if (seq !== keyRequestSeq) return;
-
-        applyPreservesPitch(mrAudio, tempo);
-        applyPreservesPitch(vocAudio, tempo);
-        mrAudio.currentTime = savedTime;
-        vocAudio.currentTime = savedTime;
+        stopSources();
+        isPlayingState = false;
+        mrBuffer = mb;
+        vocBuffer = vb;
+        offsetBufferSec = savedSongTime / tempo;
 
         if (wasPlaying) {
           await play();
         } else {
-          onTimeUpdateCb?.(savedTime, mrAudio.duration || 0);
+          onTimeUpdateCb?.(savedSongTime, getOriginalDuration());
         }
       } catch (err) {
         console.error(err);
       } finally {
-        if (seq === keyRequestSeq) {
+        if (seq === shiftSeq) {
           onKeyLoading?.(false);
         }
       }
     }, 240);
+  }
+
+  function setKey(newSemitones, newQuality) {
+    scheduleTransform(newSemitones, newQuality, tempo);
+  }
+
+  function setTempo(newTempo) {
+    scheduleTransform(semitones, quality, newTempo);
+  }
+
+  function setMrVolume(v) {
+    mrVol = Math.max(0, Math.min(1, v));
+    if (mrGain && ctx) {
+      mrGain.gain.setTargetAtTime(mrVol, ctx.currentTime, 0.015);
+    }
+  }
+
+  function setVocalsVolume(v) {
+    vocVol = Math.max(0, Math.min(1, v));
+    if (vocGain && ctx) {
+      vocGain.gain.setTargetAtTime(vocVol, ctx.currentTime, 0.015);
+    }
   }
 
   return {
@@ -230,9 +285,9 @@ window.AudioEngine = (function () {
     setMrVolume,
     setVocalsVolume,
     setKey,
-    getCurrentTime: () => mrAudio.currentTime || 0,
-    getDuration: () => mrAudio.duration || 0,
-    isPlaying: () => !mrAudio.paused,
+    getCurrentTime: getCurrentSongTime,
+    getDuration: getOriginalDuration,
+    isPlaying: () => isPlayingState,
     getSemitones: () => semitones,
     getQuality: () => quality,
     onTimeUpdate: (cb) => { onTimeUpdateCb = cb; },
